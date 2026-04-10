@@ -51,29 +51,33 @@ class AppCheckDialog(QDialog):
         layout.addWidget(self.list_widget)
         
         btn_layout = QHBoxLayout()
-        self.btn_close_all = QPushButton("リストのアプリを閉じて続行")
-        self.btn_close_all.clicked.connect(self.accept)
+        self.btn_close_all = QPushButton("リストのアプリを閉じる")
+        self.btn_close_all.clicked.connect(self.perform_close_apps)
         
-        self.btn_ignore = QPushButton("無視して続行")
-        self.btn_ignore.clicked.connect(self.ignore_and_accept)
+        self.btn_continue = QPushButton("続行")
+        self.btn_continue.clicked.connect(self.accept_continue)
         
         self.btn_cancel = QPushButton("キャンセル")
         self.btn_cancel.clicked.connect(self.reject)
         
         btn_layout.addWidget(self.btn_close_all)
-        btn_layout.addWidget(self.btn_ignore)
+        btn_layout.addWidget(self.btn_continue)
         btn_layout.addWidget(self.btn_cancel)
         
         layout.addLayout(btn_layout)
         
         self.action = "cancel"
 
-    def accept(self):
-        self.action = "close_and_continue"
-        super().accept()
+    def perform_close_apps(self):
+        from PySide6.QtWidgets import QApplication
+        for app in self.apps:
+            power_api.close_app(app["hwnd"])
+        QApplication.processEvents()
+        self.btn_close_all.setText("閉じる信号を送信しました")
+        self.btn_close_all.setEnabled(False)
 
-    def ignore_and_accept(self):
-        self.action = "ignore_and_continue"
+    def accept_continue(self):
+        self.action = "continue"
         super().accept()
 
 class SilentAlert(QDialog):
@@ -678,11 +682,6 @@ class TrayApplication(QAbstractNativeEventFilter):
                 dlg.exec()
                 if dlg.action == "cancel":
                     return
-                elif dlg.action == "close_and_continue":
-                    for app in apps:
-                        power_api.close_app(app["hwnd"])
-                    # 少し待機
-                    QApplication.processEvents()
 
         # 実行
         if action_id == 1:
