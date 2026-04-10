@@ -1,5 +1,6 @@
-import sys
 import os
+import sys
+import json
 import ctypes
 from ctypes import wintypes
 from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, 
@@ -194,6 +195,11 @@ class SettingsDialog(QDialog):
         self.btn_set_reserve = QPushButton("予約をセット")
         self.btn_set_reserve.clicked.connect(self.set_reserve_action)
         l_reserve.addWidget(self.btn_set_reserve)
+        
+        self.lbl_reserve_status = QLabel("現在の予約: なし")
+        self.lbl_reserve_status.setStyleSheet("color: gray;")
+        l_reserve.addWidget(self.lbl_reserve_status)
+        
         group_reserve.setLayout(l_reserve)
         layout.addWidget(group_reserve)
         
@@ -215,30 +221,82 @@ class SettingsDialog(QDialog):
         self.btn_set_wake.clicked.connect(self.set_wake_and_sleep)
         l_wake.addWidget(self.btn_set_wake)
         
+        self.lbl_wake_status = QLabel("現在の復帰設定: なし")
+        self.lbl_wake_status.setStyleSheet("color: gray;")
+        l_wake.addWidget(self.lbl_wake_status)
+        
+        
         group_wake.setLayout(l_wake)
         layout.addWidget(group_wake)
+        
+        self.sync_with_core()
+
+    def sync_with_core(self):
+        """アプリ本体で保持されている状態(予約等)を画面に反映させる"""
+        # トグル状態の同期
+        self.chk_block.setChecked(self.app_core.is_prevent_sleep_active())
+        
+        # 予約状態の同期
+        if self.app_core.reserved_action > 0 and self.app_core.reserved_time:
+            self.cmb_action.setCurrentIndex(self.app_core.reserved_action)
+            self.datetime_edit.setDateTime(self.app_core.reserved_time)
+            action_text = self.cmb_action.currentText()
+            self.lbl_reserve_status.setText(f"現在の予約: {action_text} ({self.app_core.reserved_time.toString('yyyy/MM/dd HH:mm:ss')})")
+            self.lbl_reserve_status.setStyleSheet("color: blue; font-weight: bold;")
+        else:
+            self.cmb_action.setCurrentIndex(0)
+            self.datetime_edit.setDateTime(QDateTime.currentDateTime())
+            self.lbl_reserve_status.setText("現在の予約: なし")
+            self.lbl_reserve_status.setStyleSheet("color: gray;")
 
     def on_block_toggled(self, checked):
-        power_api.set_prevent_sleep(checked)
-        self.app_core.update_tray_icon()
+        self.app_core.toggle_block(checked)
 
     def set_reserve_action(self):
-        # 簡易実装: QTimerで指定時刻にアクションを実行（アプリが起動している間のみ）
         dt = self.datetime_edit.dateTime()
         msecs = QDateTime.currentDateTime().msecsTo(dt)
+        action_idx = self.cmb_action.currentIndex()
+        action_text = self.cmb_action.currentText()
+        
+        if action_idx == 0:
+            self.app_core.cancel_reserve_action()
+            self.lbl_reserve_status.setText("現在の予約: なし")
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(self, "予約解除", "予約を解除しました。")
+            return
+
         if msecs > 0:
-            action_idx = self.cmb_action.currentIndex()
-            if action_idx > 0:
-                self.app_core.reserve_action(action_idx, msecs)
+            self.app_core.reserve_action(action_idx, msecs, dt)
+            self.lbl_reserve_status.setText(f"現在の予約: {action_text} ({dt.toString('yyyy/MM/dd HH:mm:ss')})")
+            self.lbl_reserve_status.setStyleSheet("color: blue; font-weight: bold;")
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(self, "予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に\n[{action_text}] を実行します。")
+        else:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "エラー", "現在時刻より後の時間を指定してください。")
 
     def set_wake_and_sleep(self):
         dt = self.wake_datetime.dateTime()
         secs = QDateTime.currentDateTime().secsTo(dt)
-        if secs > 0:
-            success = power_api.set_wake_timer(secs)
-            if success:
-                self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
-                self.app_core.execute_power_action(2, check_apps=False) # スリープ
+        
+        if secs <= 0:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "エラー", "現在時刻より後の時間を指定してください。")
+            return
+            
+        success = power_api.set_wake_timer(secs)
+        if success:
+            self.lbl_wake_status.setText(f"現在の復帰設定: {dt.toString('yyyy/MM/dd HH:mm:ss')}")
+            self.lbl_wake_status.setStyleSheet("color: blue; font-weight: bold;")
+            
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(self, "復帰予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰します。\nこれよりスリープに移行します。")
+            
+            self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
+            self.app_core.execute_power_action(2, check_apps=False) # スリープ
+        else:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.critical(self, "エラー", "タイマーのセットに失敗しました。\nOSのウェイクタイマー許可設定を確認してください。")
 
 class TrayApplication(QAbstractNativeEventFilter):
     def __init__(self):
@@ -292,9 +350,55 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.reserve_timer.setSingleShot(True)
         self.reserve_timer.timeout.connect(self.on_reserve_timeout)
         self.reserved_action = 0
+        self.reserved_time = None
         
         self.wake_thread = None
         self.auto_block_on_wake = False
+        
+        # 設定のロード
+        self.load_config()
+
+    def is_prevent_sleep_active(self):
+        return power_api.is_prevent_sleep_active
+
+    def load_config(self):
+        try:
+            cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+            if os.path.exists(cfg_path):
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+                    
+                # ブロック機能の復元
+                if cfg.get("prevent_sleep"):
+                    power_api.set_prevent_sleep(True)
+                    self.update_tray_icon()
+                    
+                # 予約の復元
+                r_str = cfg.get("reserved_time")
+                r_act = cfg.get("reserved_action", 0)
+                if r_str and r_act > 0:
+                    dt = QDateTime.fromString(r_str, Qt.ISODate)
+                    msecs = QDateTime.currentDateTime().msecsTo(dt)
+                    if msecs > 0:
+                        self.reserved_action = r_act
+                        self.reserved_time = dt
+                        self.reserve_timer.start(msecs)
+        except Exception as e:
+            print("config load error:", e)
+
+    def save_config(self):
+        try:
+            rt_str = self.reserved_time.toString(Qt.ISODate) if self.reserved_time else None
+            cfg = {
+                "prevent_sleep": power_api.is_prevent_sleep_active,
+                "reserved_action": self.reserved_action,
+                "reserved_time": rt_str
+            }
+            cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump(cfg, f)
+        except Exception as e:
+            print("config save error:", e)
 
     def nativeEventFilter(self, eventType, message):
         if eventType == b"windows_generic_MSG" or eventType == b"windows_dispatcher_MSG":
@@ -340,6 +444,7 @@ class TrayApplication(QAbstractNativeEventFilter):
     def toggle_block(self, checked):
         power_api.set_prevent_sleep(checked)
         self.update_tray_icon()
+        self.save_config()
 
     def on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.Trigger: # 左クリック
@@ -356,13 +461,23 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.settings_dlg.show()
         self.settings_dlg.raise_()
 
-    def reserve_action(self, action_idx, msecs):
+    def reserve_action(self, action_idx, msecs, target_dt):
         self.reserved_action = action_idx
+        self.reserved_time = target_dt
         self.reserve_timer.start(msecs)
+        self.save_config()
+        
+    def cancel_reserve_action(self):
+        self.reserved_action = 0
+        self.reserved_time = None
+        self.reserve_timer.stop()
+        self.save_config()
         
     def on_reserve_timeout(self):
         if self.reserved_action > 0:
-            self.execute_power_action(self.reserved_action, check_apps=True)
+            act = self.reserved_action
+            self.cancel_reserve_action()
+            self.execute_power_action(act, check_apps=True)
 
     def start_wake_thread(self, auto_block):
         self.auto_block_on_wake = auto_block
