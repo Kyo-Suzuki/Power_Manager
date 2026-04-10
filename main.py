@@ -399,8 +399,20 @@ class SettingsDialog(QDialog):
             hours = secs // 3600
             mins = (secs % 3600) // 60
             
-            time_str = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
-            confirm_msg = f"今から 【{time_str}】 に\n[{action_text}] を実行します。\n\nよろしいですか？"
+            # 日付の表現（今日/明日/日付）
+            target_date = dt.date()
+            today = now.date()
+            if target_date == today:
+                date_pref = "今日"
+            elif target_date == today.addDays(1):
+                date_pref = "明日"
+            else:
+                date_pref = target_date.toString("yyyy/MM/dd")
+            
+            time_display = f"{date_pref} {dt.toString('HH:mm:ss')}"
+            time_rel = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
+            
+            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に\n[{action_text}] を実行します。\n\nよろしいですか？"
             
             dlg = SilentAlert("予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
@@ -425,8 +437,20 @@ class SettingsDialog(QDialog):
             hours = secs // 3600
             mins = (secs % 3600) // 60
             
-            time_str = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
-            confirm_msg = f"今から 【{time_str}】 に復帰するようタイマーをセットし、\nこれよりシステムをスリープさせます。\n\nよろしいですか？"
+            # 日付の表現
+            target_date = dt.date()
+            today = now.date()
+            if target_date == today:
+                date_pref = "今日"
+            elif target_date == today.addDays(1):
+                date_pref = "明日"
+            else:
+                date_pref = target_date.toString("yyyy/MM/dd")
+            
+            time_display = f"{date_pref} {dt.toString('HH:mm:ss')}"
+            time_rel = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
+            
+            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に復帰予約をし、\nシステムをスリープさせます。\n\nよろしいですか？"
             
             dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
