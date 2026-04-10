@@ -475,6 +475,13 @@ class SettingsDialog(QDialog):
             
             dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
+                # OS側の許可設定をチェック
+                if not power_api.is_wake_timer_permitted():
+                    msg = "【警告】\nOSの電源設定で『スリープ解除タイマーの許可』が無効になっています。\nこのままでは自動復帰が動作しません。\n設定を変更してから再実行することをお勧めします。"
+                    dlg_warn = SilentAlert("OS設定の警告", msg, self, is_warning=True)
+                    dlg_warn.exec()
+                    # 警告を出してもセット自体は試みる（ユーザーの判断に委ねる）
+
                 # 再計算
                 final_secs = QDateTime.currentDateTime().secsTo(dt)
                 if final_secs <= 0:
