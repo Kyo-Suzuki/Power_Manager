@@ -89,8 +89,8 @@ class SilentAlert(QDialog):
         bg = QWidget()
         bg.setStyleSheet("""
             QWidget {
-                background-color: #2b2b2b;
-                border: 2px solid #555;
+                background-color: #ffffff;
+                border: 1px solid #cccccc;
                 border-radius: 8px;
             }
         """)
@@ -98,14 +98,14 @@ class SilentAlert(QDialog):
         bg_layout.setContentsMargins(20, 20, 20, 20)
         
         lbl_title = QLabel(title)
-        color = "#e74c3c" if is_warning else "#3498db"
+        color = "#c0392b" if is_warning else "#2980b9"
         lbl_title.setStyleSheet(f"color: {color}; font-weight: bold; font-size: 16px; border: none; background: transparent;")
         bg_layout.addWidget(lbl_title)
         
         bg_layout.addSpacing(10)
         
         lbl_msg = QLabel(message)
-        lbl_msg.setStyleSheet("color: white; font-size: 14px; border: none; background: transparent;")
+        lbl_msg.setStyleSheet("color: #333333; font-size: 14px; border: none; background: transparent;")
         lbl_msg.setWordWrap(True)
         bg_layout.addWidget(lbl_msg)
         
@@ -119,9 +119,9 @@ class SilentAlert(QDialog):
             btn_no.setCursor(Qt.PointingHandCursor)
             btn_no.setStyleSheet("""
                 QPushButton {
-                    background-color: #555; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
+                    background-color: #f1f2f6; color: #333; border: 1px solid #ccc; padding: 8px 20px; border-radius: 4px; font-weight: bold;
                 }
-                QPushButton:hover { background-color: #666; }
+                QPushButton:hover { background-color: #dfe4ea; }
             """)
             btn_no.clicked.connect(self.reject)
             btn_layout.addWidget(btn_no)
@@ -168,16 +168,16 @@ class QuickActionPanel(QWidget):
         container = QWidget()
         container.setStyleSheet("""
             QWidget {
-                background-color: rgba(35, 35, 35, 240);
+                background-color: rgba(255, 255, 255, 245);
                 border-radius: 10px;
-                border: 1px solid #666;
+                border: 1px solid #cccccc;
             }
         """)
         c_layout = QVBoxLayout(container)
         c_layout.setSpacing(6)
         
         lbl = QLabel("クイックアクション (キーボード入力可)")
-        lbl.setStyleSheet("color: #ddd; font-weight: bold; border: none; background: transparent; padding-bottom: 5px;")
+        lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding-bottom: 5px;")
         c_layout.addWidget(lbl)
         
         def add_btn(text, action_id, bg_color):
@@ -195,7 +195,8 @@ class QuickActionPanel(QWidget):
                     font-weight: bold;
                 }}
                 QPushButton:hover {{
-                    background-color: rgba(255, 255, 255, 0.2);
+                    background-color: transparent;
+                    color: {bg_color};
                     border: 2px solid {bg_color};
                     padding: 8px; /* border分の調整 */
                 }}
@@ -205,12 +206,12 @@ class QuickActionPanel(QWidget):
             return btn
 
         # 各アクションを色分けしてボタン化
-        add_btn(" [1] シャットダウン", 1, "#b33939") # 赤系
-        add_btn(" [2] スリープ", 2, "#227093")      # 青系
-        add_btn(" [3] 再起動", 3, "#218c74")        # 緑系
-        add_btn(" [4] 休止状態", 4, "#84817a")      # 灰系
+        add_btn(" [1] シャットダウン", 1, "#e74c3c") # 赤系
+        add_btn(" [2] スリープ", 2, "#3498db")      # 青系
+        add_btn(" [3] 再起動", 3, "#27ae60")        # 緑系
+        add_btn(" [4] 休止状態", 4, "#95a5a6")      # 灰系
         c_layout.addSpacing(5)
-        add_btn(" [5] 詳細設定・タイマー", 5, "#474787") # 紫系
+        add_btn(" [5] 詳細設定・タイマー", 5, "#9b59b6") # 紫系
         
         layout.addWidget(container)
         
@@ -416,7 +417,6 @@ class SettingsDialog(QDialog):
         if success:
             self.app_core.wake_target_time = dt
             self.app_core.auto_block_on_wake = self.chk_auto_block.isChecked()
-            self.app_core.last_wake_result = "スリープ中..."
             self.sync_with_core()
             
             dlg = SilentAlert("完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰予約をしました。\nこれよりPCをスリープさせます。", self)
@@ -429,7 +429,6 @@ class SettingsDialog(QDialog):
     def clear_wake_clicked(self):
         power_api.clear_wake_timer()
         self.app_core.wake_target_time = None
-        self.app_core.last_wake_result = "クリアされました"
         self.sync_with_core()
         dlg = SilentAlert("解除", "復帰タイマーを解除しました。", self)
         dlg.exec()
@@ -449,7 +448,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         
         self.wake_target_time = None
         self.auto_block_on_wake = False
-        self.last_wake_result = "記録なし"
+        self.last_wake_result = "なし"
         
         self.reserve_timer = QTimer()
         self.reserve_timer.setSingleShot(True)
