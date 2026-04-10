@@ -420,26 +420,33 @@ class SettingsDialog(QDialog):
         dlg = SilentAlert("解除", "予約を解除しました。", self)
         dlg.exec()
 
-    def set_wake_and_sleep(self):
+    def set_wake_timer(self):
         dt = self.wake_datetime.dateTime()
-        secs = QDateTime.currentDateTime().secsTo(dt)
+        now = QDateTime.currentDateTime()
+        secs = now.secsTo(dt)
         
-        if secs <= 0:
-            dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
-            dlg.exec()
-            return
+        if secs > 0:
+            hours = secs // 3600
+            mins = (secs % 3600) // 60
             
-        success = power_api.set_wake_timer(secs)
-        if success:
-            self.app_core.wake_target_time = dt
-            self.app_core.auto_block_on_wake = self.chk_auto_block.isChecked()
-            self.sync_with_core()
+            time_str = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
+            confirm_msg = f"今から 【{time_str}】 に復帰するようタイマーをセットし、\nこれよりシステムをスリープさせます。\n\nよろしいですか？"
             
-            dlg = SilentAlert("完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰予約をしました。\nこれよりPCをスリープさせます。", self)
-            dlg.exec()
-            self.app_core.execute_power_action(2, check_apps=False) # スリープ
+            dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
+            if dlg.exec() == QDialog.Accepted:
+                if power_api.set_wake_timer(secs):
+                    self.app_core.wake_target_time = dt
+                    self.app_core.auto_block_on_wake = self.chk_auto_block.isChecked()
+                    self.app_core.update_tray_icon()
+                    self.app_core.save_config()
+                    self.sync_with_core()
+                    # 復帰タイマーセットと同時にスリープを実行
+                    self.app_core.execute_power_action(2, check_apps=False)
+                else:
+                    dlg_err = SilentAlert("エラー", "タイマーのセットに失敗しました。", self, is_warning=True)
+                    dlg_err.exec()
         else:
-            dlg = SilentAlert("エラー", "タイマーのセットに失敗しました。", self, is_warning=True)
+            dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
             dlg.exec()
 
     def clear_wake_clicked(self):
