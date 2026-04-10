@@ -603,8 +603,10 @@ class TrayApplication(QAbstractNativeEventFilter):
         
         if color_name == "red":
             color = QColor(255, 50, 50)
-        elif color_name == "yellow":
-            color = QColor(255, 230, 0)
+        elif color_name == "green":
+            color = QColor(39, 174, 96) # 緑
+        elif color_name == "orange":
+            color = QColor(255, 128, 0)
         else:
             color = QColor(50, 150, 255)
             
@@ -618,11 +620,15 @@ class TrayApplication(QAbstractNativeEventFilter):
         prevent_active = power_api.is_prevent_sleep_active
         reservation_active = (self.reserved_action > 0)
         
-        if prevent_active:
+        if prevent_active and reservation_active:
+            self.tray.setIcon(self.draw_icon("orange"))
+            tip = f"Power Manager (スリープ抑止中 & 予約あり: {self.reserved_time.toString('HH:mm')})"
+            self.tray.setToolTip(tip)
+        elif prevent_active:
             self.tray.setIcon(self.draw_icon("red"))
             self.tray.setToolTip("Power Manager (スリープ抑止: 有効)")
         elif reservation_active:
-            self.tray.setIcon(self.draw_icon("yellow"))
+            self.tray.setIcon(self.draw_icon("green"))
             tip = f"Power Manager (予約あり: {self.reserved_time.toString('HH:mm')})"
             self.tray.setToolTip(tip)
         else:
