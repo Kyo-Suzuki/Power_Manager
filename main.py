@@ -121,7 +121,27 @@ class QuickActionPanel(QWidget):
             super().keyPressEvent(event)
 
     def show_at_cursor(self):
-        self.move(QCursor.pos())
+        # 表示前にサイズを計算
+        self.adjustSize()
+        cursor_pos = QCursor.pos()
+        
+        # カーソル位置の少し上に、真ん中が来るようにX座標を計算
+        new_x = cursor_pos.x() - (self.width() // 2)
+        new_y = cursor_pos.y() - self.height() - 15  # カーソルより15px上
+        
+        # 画面の端からはみ出ないように補正
+        from PySide6.QtGui import QGuiApplication
+        screen = QGuiApplication.screenAt(cursor_pos)
+        if screen:
+            avail_rect = screen.availableGeometry()
+            if new_x + self.width() > avail_rect.right():
+                new_x = avail_rect.right() - self.width() - 5
+            if new_x < avail_rect.left():
+                new_x = avail_rect.left() + 5
+            if new_y < avail_rect.top(): # 上すぎる場合は下に出す
+                new_y = cursor_pos.y() + 15
+
+        self.move(new_x, new_y)
         self.show()
         self.activateWindow()
 
