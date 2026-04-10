@@ -192,9 +192,15 @@ class SettingsDialog(QDialog):
         h_res_time.addWidget(self.datetime_edit)
         l_reserve.addLayout(h_res_time)
         
+        h_res_btns = QHBoxLayout()
         self.btn_set_reserve = QPushButton("予約をセット")
         self.btn_set_reserve.clicked.connect(self.set_reserve_action)
-        l_reserve.addWidget(self.btn_set_reserve)
+        h_res_btns.addWidget(self.btn_set_reserve)
+        
+        self.btn_clear_reserve = QPushButton("予約を解除")
+        self.btn_clear_reserve.clicked.connect(self.clear_reserve_clicked)
+        h_res_btns.addWidget(self.btn_clear_reserve)
+        l_reserve.addLayout(h_res_btns)
         
         self.lbl_reserve_status = QLabel("現在の予約: なし")
         self.lbl_reserve_status.setStyleSheet("color: gray;")
@@ -217,9 +223,15 @@ class SettingsDialog(QDialog):
         self.chk_auto_block = QCheckBox("復帰直後に自動でスリープブロックをONにする")
         l_wake.addWidget(self.chk_auto_block)
 
-        self.btn_set_wake = QPushButton("復帰タイマーをセットしてスリープ")
+        h_wake_btns = QHBoxLayout()
+        self.btn_set_wake = QPushButton("復帰タイマーをセット")
         self.btn_set_wake.clicked.connect(self.set_wake_and_sleep)
-        l_wake.addWidget(self.btn_set_wake)
+        h_wake_btns.addWidget(self.btn_set_wake)
+        
+        self.btn_clear_wake = QPushButton("復帰設定を解除")
+        self.btn_clear_wake.clicked.connect(self.clear_wake_clicked)
+        h_wake_btns.addWidget(self.btn_clear_wake)
+        l_wake.addLayout(h_wake_btns)
         
         self.lbl_wake_status = QLabel("現在の復帰設定: なし")
         self.lbl_wake_status.setStyleSheet("color: gray;")
@@ -267,13 +279,18 @@ class SettingsDialog(QDialog):
 
         if msecs > 0:
             self.app_core.reserve_action(action_idx, msecs, dt)
-            self.lbl_reserve_status.setText(f"現在の予約: {action_text} ({dt.toString('yyyy/MM/dd HH:mm:ss')})")
-            self.lbl_reserve_status.setStyleSheet("color: blue; font-weight: bold;")
+            self.sync_with_core() # 表示更新
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に\n[{action_text}] を実行します。")
         else:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "エラー", "現在時刻より後の時間を指定してください。")
+
+    def clear_reserve_clicked(self):
+        self.app_core.cancel_reserve_action()
+        self.sync_with_core()
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(self, "解除", "予約を解除しました。")
 
     def set_wake_and_sleep(self):
         dt = self.wake_datetime.dateTime()
@@ -286,17 +303,22 @@ class SettingsDialog(QDialog):
             
         success = power_api.set_wake_timer(secs)
         if success:
-            self.lbl_wake_status.setText(f"現在の復帰設定: {dt.toString('yyyy/MM/dd HH:mm:ss')}")
-            self.lbl_wake_status.setStyleSheet("color: blue; font-weight: bold;")
+            self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
+            self.sync_with_core()
             
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "復帰予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰します。\nこれよりスリープに移行します。")
-            
-            self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
+            QMessageBox.information(self, "完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰予約をしました。\nこれよりPCをスリープさせます。")
             self.app_core.execute_power_action(2, check_apps=False) # スリープ
         else:
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.critical(self, "エラー", "タイマーのセットに失敗しました。\nOSのウェイクタイマー許可設定を確認してください。")
+            QMessageBox.critical(self, "エラー", "タイマーのセットに失敗しました。")
+
+    def clear_wake_clicked(self):
+        power_api.clear_wake_timer()
+        self.lbl_wake_status.setText("現在の復帰設定: なし")
+        self.lbl_wake_status.setStyleSheet("color: gray;")
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(self, "解除", "復帰タイマーを解除しました。")
 
 class TrayApplication(QAbstractNativeEventFilter):
     def __init__(self):
