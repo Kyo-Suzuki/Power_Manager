@@ -110,6 +110,15 @@ class SilentAlert(QDialog):
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
         
+        self.btn_ok = QPushButton("OK")
+        self.btn_ok.setFixedWidth(100)
+        self.btn_ok.setStyleSheet(f"""
+            QPushButton {{ background-color: {border_col}; color: white; border-radius: 5px; padding: 5px; }}
+            QPushButton:hover {{ background-color: {border_col}; opacity: 0.8; }}
+        """)
+        self.btn_ok.clicked.connect(self.accept)
+        btn_layout.addWidget(self.btn_ok)
+
         if show_cancel:
             self.btn_cancel = QPushButton("キャンセル")
             self.btn_cancel.setFixedWidth(100)
@@ -119,15 +128,6 @@ class SilentAlert(QDialog):
             """)
             self.btn_cancel.clicked.connect(self.reject)
             btn_layout.addWidget(self.btn_cancel)
-            
-        self.btn_ok = QPushButton("OK")
-        self.btn_ok.setFixedWidth(100)
-        self.btn_ok.setStyleSheet(f"""
-            QPushButton {{ background-color: {border_col}; color: white; border-radius: 5px; padding: 5px; }}
-            QPushButton:hover {{ background-color: {border_col}; opacity: 0.8; }}
-        """)
-        self.btn_ok.clicked.connect(self.accept)
-        btn_layout.addWidget(self.btn_ok)
         
         c_layout.addLayout(btn_layout)
         layout.addWidget(self.container)
