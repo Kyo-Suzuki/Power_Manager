@@ -673,12 +673,14 @@ class TrayApplication(QAbstractNativeEventFilter):
             act_idx = self.reserved_action
             self.cancel_reserve_action()
             
-            # コンボボックスのインデックス(0-5)を実行用IDに変換
-            # 0:Shutdown(1), 1:Sleep(2), 2:Restart(3), 3:Hibernate(4), 4:BlockOn(6), 5:BlockOff(7)
-            id_map = {1:1, 2:2, 3:3, 4:4, 5:6, 6:7}
+            id_map = {1:1, 2:2, 3:3, 4:4, 6:6, 7:7}
             action_id = id_map.get(act_idx)
             if action_id:
                 self.execute_power_action(action_id, check_apps=True)
+            
+            # 設定画面が開いていれば同期（「予約なし」の表示に戻す）
+            if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
+                self.settings_dlg.sync_with_core()
 
     def execute_power_action(self, action_id, check_apps=True):
         # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
