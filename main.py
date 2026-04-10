@@ -416,7 +416,12 @@ class SettingsDialog(QDialog):
             
             dlg = SilentAlert("予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
-                self.app_core.reserve_action(action_id, msecs, dt)
+                # OKが押された時点の時刻で再計算
+                final_msecs = QDateTime.currentDateTime().msecsTo(dt)
+                if final_msecs <= 0:
+                    final_msecs = 100 # すでに過ぎている場合は0.1秒後に実行
+                
+                self.app_core.reserve_action(action_id, final_msecs, dt)
                 self.sync_with_core()
         else:
             dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
@@ -454,7 +459,16 @@ class SettingsDialog(QDialog):
             
             dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
-                if power_api.set_wake_timer(secs):
+                # 再計算
+                final_secs = QDateTime.currentDateTime().secsTo(dt)
+                if final_secs <= 0:
+                    # すでに過去の時刻になっている場合はエラーにするか即時実行するか
+                    # 復帰タイマーの場合は過去の時刻をセットできないため、エラーとする
+                    dlg_err = SilentAlert("エラー", "設定時刻を過ぎています。再度設定し直してください。", self, is_warning=True)
+                    dlg_err.exec()
+                    return
+
+                if power_api.set_wake_timer(final_secs):
                     self.app_core.wake_target_time = dt
                     self.app_core.auto_block_on_wake = self.chk_auto_block.isChecked()
                     self.app_core.update_tray_icon()
