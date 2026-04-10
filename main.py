@@ -168,7 +168,7 @@ class QuickActionPanel(QWidget):
         layout.setContentsMargins(5, 5, 5, 5)
         
         # スタックウィジェットで画面を切り替える
-        from PySide6.QtWidgets import QStackedWidget
+        from PySide6.QtWidgets import QStackedWidget, QSizePolicy
         self.stack = QStackedWidget()
         
         # --- ページ1: メニュー選択 ---
@@ -214,6 +214,7 @@ class QuickActionPanel(QWidget):
         
         # 画面全体をクリックで確定にするための大きなボタン
         self.btn_main_confirm = QPushButton("")
+        self.btn_main_confirm.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.btn_main_confirm.setCursor(Qt.PointingHandCursor)
         self.btn_main_confirm.setStyleSheet("""
             QPushButton { 
