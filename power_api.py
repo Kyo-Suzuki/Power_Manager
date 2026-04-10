@@ -114,47 +114,68 @@ class PowerAPI:
             self.wake_timer_handle = None
 
     def get_running_apps(self):
-        """シャットダウンを阻害しそうな表示中ウィンドウ（アプリ）を取得する"""
+        """シャットダウンを阻害しそうな表示中ウィンドウ（タスクマネージャの「アプリ」相当）を取得する"""
         apps = []
+        my_pid = os.getpid()
         
-        # コールバック関数
         WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         
+        # 除外するEXE名（OS常駐プロセス）
+        EXCLUDE_EXES = {
+            "shellexperiencehost.exe", "searchhost.exe", "textinputhost.exe",
+            "systemsettings.exe", "applicationframehost.exe",
+        }
+        # 除外するウィンドウタイトル
+        EXCLUDE_TITLES = {
+            "Program Manager", "Settings", "設定",
+            "Microsoft Text Input Application",
+        }
+        
         def enum_windows_proc(hwnd, lParam):
-            if user32.IsWindowVisible(hwnd):
-                length = user32.GetWindowTextLengthW(hwnd)
-                if length > 0:
-                    buff = ctypes.create_unicode_buffer(length + 1)
-                    user32.GetWindowTextW(hwnd, buff, length + 1)
-                    title = buff.value
-                    
-                    # 実行ファイル名の取得
-                    pid = wintypes.DWORD()
-                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                    
-                    # PROCESS_QUERY_LIMITED_INFORMATION (0x1000)
-                    h_proc = kernel32.OpenProcess(0x1000, False, pid)
-                    app_name = "Unknown"
-                    if h_proc:
-                        path_buff = ctypes.create_unicode_buffer(260)
-                        size = wintypes.DWORD(260)
-                        if kernel32.QueryFullProcessImageNameW(h_proc, 0, path_buff, ctypes.byref(size)):
-                            app_name = os.path.basename(path_buff.value)
-                        kernel32.CloseHandle(h_proc)
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length == 0:
+                return True
+                
+            buff = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buff, length + 1)
+            title = buff.value.strip()
+            
+            if not title or title in EXCLUDE_TITLES:
+                return True
+            
+            # ツールウィンドウは除外
+            ExStyle = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+            if ExStyle & 0x00000080:  # WS_EX_TOOLWINDOW
+                return True
+            
+            # 実行ファイル名の取得
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            
+            # 自分自身は除外
+            if pid.value == my_pid:
+                return True
+            
+            h_proc = kernel32.OpenProcess(0x1000, False, pid)
+            app_name = "Unknown"
+            if h_proc:
+                path_buff = ctypes.create_unicode_buffer(260)
+                size = wintypes.DWORD(260)
+                if kernel32.QueryFullProcessImageNameW(h_proc, 0, path_buff, ctypes.byref(size)):
+                    app_name = os.path.basename(path_buff.value)
+                kernel32.CloseHandle(h_proc)
 
-                    # 不要なウィンドウや見えないウィンドウ等のフィルタリング
-                    if app_name.lower() in ("explorer.exe", "shellexperiencehost.exe", "searchhost.exe"):
-                        return True
-                        
-                    if title not in ("Program Manager", "Settings", "設定") and len(title.strip()) > 0:
-                        ExStyle = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE = -20
-                        WS_EX_TOOLWINDOW = 0x00000080
-                        if not (ExStyle & WS_EX_TOOLWINDOW):
-                            apps.append({
-                                "hwnd": hwnd, 
-                                "title": title, 
-                                "app_name": app_name
-                            })
+            if app_name.lower() in EXCLUDE_EXES:
+                return True
+                
+            apps.append({
+                "hwnd": hwnd, 
+                "title": title, 
+                "app_name": app_name
+            })
             return True
 
         user32.EnumWindows(WNDENUMPROC(enum_windows_proc), 0)
