@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget,
                                QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
                                QDialog, QCheckBox, QSpinBox, QComboBox, QListWidget, QListWidgetItem, QGroupBox, QDateTimeEdit)
 from PySide6.QtGui import QIcon, QAction, QKeySequence, QFont, QCursor, QColor, QPainter, QPixmap
-from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject
+from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbstractNativeEventFilter
 
 from power_api import power_api
 
@@ -220,8 +220,9 @@ class SettingsDialog(QDialog):
                 self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
                 self.app_core.execute_power_action(2, check_apps=False) # スリープ
 
-class TrayApplication:
+class TrayApplication(QAbstractNativeEventFilter):
     def __init__(self):
+        super().__init__()
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
 
