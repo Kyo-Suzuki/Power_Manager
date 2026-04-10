@@ -345,10 +345,6 @@ class SettingsDialog(QDialog):
         self.btn_set_wake = QPushButton("復帰タイマーをセット")
         self.btn_set_wake.clicked.connect(self.set_wake_timer)
         h_wake_btns.addWidget(self.btn_set_wake)
-        
-        self.btn_clear_wake = QPushButton("復帰設定を解除")
-        self.btn_clear_wake.clicked.connect(self.clear_wake_clicked)
-        h_wake_btns.addWidget(self.btn_clear_wake)
         l_wake.addLayout(h_wake_btns)
         
         self.lbl_wake_status = QLabel("前回の復帰結果: なし")
