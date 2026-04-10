@@ -161,9 +161,11 @@ class QuickActionPanel(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         
         self.current_action_id = None
+        # サイズを固定して、画面切り替え時のガタつきを防ぐ
+        self.setFixedSize(250, 330)
         
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(5, 5, 5, 5)
         
         # スタックウィジェットで画面を切り替える
         from PySide6.QtWidgets import QStackedWidget
@@ -181,8 +183,8 @@ class QuickActionPanel(QWidget):
         c_layout = QVBoxLayout(container)
         c_layout.setSpacing(6)
         
-        lbl = QLabel("クイックアクション (数字キー起動)")
-        lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding-bottom: 5px;")
+        lbl = QLabel("クイックアクション")
+        lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding: 5px;")
         c_layout.addWidget(lbl)
         
         def add_menu_btn(text, action_id, bg_color):
@@ -211,30 +213,34 @@ class QuickActionPanel(QWidget):
         conf_layout.setContentsMargins(0,0,0,0)
         
         conf_container = QWidget()
-        conf_container.setStyleSheet("QWidget { background-color: white; border-radius: 10px; border: 2px solid #555; }")
+        conf_container.setStyleSheet("QWidget { background-color: white; border-radius: 10px; border: 2px solid #333; }")
         cc_layout = QVBoxLayout(conf_container)
-        cc_layout.setContentsMargins(15, 15, 15, 15)
+        cc_layout.setContentsMargins(10, 10, 10, 10)
         
-        self.lbl_confirm_msg = QLabel("")
-        self.lbl_confirm_msg.setWordWrap(True)
-        self.lbl_confirm_msg.setStyleSheet("color: #222; font-size: 15px; font-weight: bold; border: none;")
-        cc_layout.addWidget(self.lbl_confirm_msg)
+        # 画面全体をクリックで確定にするための大きなボタン
+        self.btn_main_confirm = QPushButton("")
+        self.btn_main_confirm.setCursor(Qt.PointingHandCursor)
+        self.btn_main_confirm.setStyleSheet("""
+            QPushButton { 
+                background-color: #f9f9f9; color: #d35400; border: 1px dashed #ccc; padding: 20px; 
+                border-radius: 8px; font-size: 16px; font-weight: bold; text-align: center;
+            }
+            QPushButton:hover { background-color: #fff3e0; border: 1px solid #d35400; }
+        """)
+        self.btn_main_confirm.clicked.connect(self.commit_action)
+        cc_layout.addWidget(self.btn_main_confirm, 1) # 1を指定して広げる
         
         cc_layout.addSpacing(10)
         
-        self.btn_confirm = QPushButton("確定 (Enter)")
-        self.btn_confirm.setCursor(Qt.PointingHandCursor)
-        self.btn_confirm.setStyleSheet("""
-            QPushButton { background-color: #2c3e50; color: white; border: none; padding: 12px; border-radius: 5px; font-size: 16px; font-weight: bold; }
-            QPushButton:hover { background-color: #34495e; }
+        # キャンセルボタンを下に配置
+        self.btn_cancel = QPushButton("キャンセル (Esc)")
+        self.btn_cancel.setCursor(Qt.PointingHandCursor)
+        self.btn_cancel.setStyleSheet("""
+            QPushButton { background-color: #95a5a6; color: white; border: none; padding: 8px; border-radius: 4px; font-weight: bold; }
+            QPushButton:hover { background-color: #7f8c8d; }
         """)
-        self.btn_confirm.clicked.connect(self.commit_action)
-        cc_layout.addWidget(self.btn_confirm)
-        
-        self.btn_back = QPushButton("戻る (Esc)")
-        self.btn_back.setStyleSheet("QPushButton { background-color: #eee; border: 1px solid #ccc; padding: 5px; border-radius: 3px; }")
-        self.btn_back.clicked.connect(self.back_to_menu)
-        cc_layout.addWidget(self.btn_back)
+        self.btn_cancel.clicked.connect(self.back_to_menu)
+        cc_layout.addWidget(self.btn_cancel)
         
         conf_layout.addWidget(conf_container)
         self.stack.addWidget(self.confirm_page)
@@ -242,16 +248,15 @@ class QuickActionPanel(QWidget):
         layout.addWidget(self.stack)
 
     def prepare_action(self, action_id, text):
-        if action_id == 5: # 設定画面は確認なしで開く
+        if action_id == 5: 
             self.action_triggered.emit(5)
             self.hide()
             return
             
         self.current_action_id = action_id
         clean_text = text.split("] ")[-1]
-        self.lbl_confirm_msg.setText(f"「{clean_text}」を実行します。\n確定するにはEnterまたは確定ボタンを押してください。")
+        self.btn_main_confirm.setText(f"【{clean_text}】\n\nここをクリックするか\nEnterで実行確定")
         self.stack.setCurrentIndex(1)
-        self.adjustSize()
 
     def commit_action(self):
         if self.current_action_id:
@@ -261,7 +266,6 @@ class QuickActionPanel(QWidget):
     def back_to_menu(self):
         self.current_action_id = None
         self.stack.setCurrentIndex(0)
-        self.adjustSize()
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -285,7 +289,6 @@ class QuickActionPanel(QWidget):
     def show_at_cursor(self):
         self.current_action_id = None
         self.stack.setCurrentIndex(0)
-        self.adjustSize()
         cursor_pos = QCursor.pos()
         new_x = cursor_pos.x() - (self.width() // 2)
         new_y = cursor_pos.y() - self.height() - 15
