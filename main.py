@@ -542,7 +542,8 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.update_tray_icon()
 
     def execute_power_action(self, action_id, check_apps=True):
-        if power_api.is_prevent_sleep_active and action_id in (1, 2, 3, 4):
+        # ブロック警告・アプリチェックは「シャットダウン(1)」と「再起動(3)」のみ行う
+        if power_api.is_prevent_sleep_active and action_id in (1, 3):
             from PySide6.QtWidgets import QMessageBox
             msgBox = QMessageBox()
             msgBox.setIcon(QMessageBox.Warning)
@@ -554,7 +555,7 @@ class TrayApplication(QAbstractNativeEventFilter):
             if msgBox.exec() != QMessageBox.Yes:
                 return
 
-        if check_apps and action_id in (1, 2, 3, 4):
+        if check_apps and action_id in (1, 3):
             apps = power_api.get_running_apps()
             if apps:
                 dlg = AppCheckDialog(apps)
