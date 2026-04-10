@@ -337,9 +337,21 @@ class TrayApplication(QAbstractNativeEventFilter):
         # OS再起動・シャットダウンのブロック機能 (WM_QUERYENDSESSION)
         self.app.installNativeEventFilter(self)
 
+        # 変数の初期化
+        self.reserved_action = 0
+        self.reserved_time = None
+        self.wake_thread = None
+        self.auto_block_on_wake = False
+        self.reserve_timer = QTimer()
+        self.reserve_timer.setSingleShot(True)
+        self.reserve_timer.timeout.connect(self.on_reserve_timeout)
+
         self.tray = QSystemTrayIcon()
         self.update_tray_icon()
         self.tray.setVisible(True)
+        
+        # 設定のロード
+        self.load_config()
 
         self.menu = QMenu()
         
@@ -382,17 +394,8 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.quick_panel.show()
         QTimer.singleShot(100, self.quick_panel.hide)
         
-        self.reserve_timer = QTimer()
-        self.reserve_timer.setSingleShot(True)
-        self.reserve_timer.timeout.connect(self.on_reserve_timeout)
-        self.reserved_action = 0
-        self.reserved_time = None
-        
         self.wake_thread = None
         self.auto_block_on_wake = False
-        
-        # 設定のロード
-        self.load_config()
 
     def is_prevent_sleep_active(self):
         return power_api.is_prevent_sleep_active
@@ -456,6 +459,8 @@ class TrayApplication(QAbstractNativeEventFilter):
         
         if color_name == "red":
             color = QColor(255, 50, 50)
+        elif color_name == "yellow":
+            color = QColor(255, 230, 0)
         else:
             color = QColor(50, 150, 255)
             
@@ -466,11 +471,20 @@ class TrayApplication(QAbstractNativeEventFilter):
         return QIcon(pixmap)
 
     def update_tray_icon(self):
-        if power_api.is_prevent_sleep_active:
+        prevent_active = power_api.is_prevent_sleep_active
+        reservation_active = (self.reserved_action > 0)
+        
+        if prevent_active:
             self.tray.setIcon(self.draw_icon("red"))
-            self.tray.setToolTip("Power Manager (ブロック機能: 有効)")
+            self.tray.setToolTip("Power Manager (スリープ抑止: 有効)")
             if hasattr(self, 'act_block'):
                 self.act_block.setChecked(True)
+        elif reservation_active:
+            self.tray.setIcon(self.draw_icon("yellow"))
+            tip = f"Power Manager (予約あり: {self.reserved_time.toString('HH:mm')})"
+            self.tray.setToolTip(tip)
+            if hasattr(self, 'act_block'):
+                self.act_block.setChecked(False)
         else:
             self.tray.setIcon(self.draw_icon("blue"))
             self.tray.setToolTip("Power Manager")
@@ -501,12 +515,14 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.reserved_action = action_idx
         self.reserved_time = target_dt
         self.reserve_timer.start(msecs)
+        self.update_tray_icon()
         self.save_config()
         
     def cancel_reserve_action(self):
         self.reserved_action = 0
         self.reserved_time = None
         self.reserve_timer.stop()
+        self.update_tray_icon()
         self.save_config()
         
     def on_reserve_timeout(self):
