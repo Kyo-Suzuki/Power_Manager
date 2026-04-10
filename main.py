@@ -76,6 +76,81 @@ class AppCheckDialog(QDialog):
         self.action = "ignore_and_continue"
         super().accept()
 
+class SilentAlert(QDialog):
+    """システム音を鳴らさないカスタマイズされた通知ダイアログ"""
+    def __init__(self, title, message, parent=None, is_warning=False, show_cancel=False):
+        super().__init__(parent)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        
+        bg = QWidget()
+        bg.setStyleSheet("""
+            QWidget {
+                background-color: #2b2b2b;
+                border: 2px solid #555;
+                border-radius: 8px;
+            }
+        """)
+        bg_layout = QVBoxLayout(bg)
+        bg_layout.setContentsMargins(20, 20, 20, 20)
+        
+        lbl_title = QLabel(title)
+        color = "#e74c3c" if is_warning else "#3498db"
+        lbl_title.setStyleSheet(f"color: {color}; font-weight: bold; font-size: 16px; border: none; background: transparent;")
+        bg_layout.addWidget(lbl_title)
+        
+        bg_layout.addSpacing(10)
+        
+        lbl_msg = QLabel(message)
+        lbl_msg.setStyleSheet("color: white; font-size: 14px; border: none; background: transparent;")
+        lbl_msg.setWordWrap(True)
+        bg_layout.addWidget(lbl_msg)
+        
+        bg_layout.addSpacing(20)
+        
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        
+        if show_cancel:
+            btn_no = QPushButton("いいえ")
+            btn_no.setCursor(Qt.PointingHandCursor)
+            btn_no.setStyleSheet("""
+                QPushButton {
+                    background-color: #555; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
+                }
+                QPushButton:hover { background-color: #666; }
+            """)
+            btn_no.clicked.connect(self.reject)
+            btn_layout.addWidget(btn_no)
+            
+            btn_yes = QPushButton("はい")
+            btn_yes.setCursor(Qt.PointingHandCursor)
+            btn_yes.setStyleSheet("""
+                QPushButton {
+                    background-color: #e74c3c; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
+                }
+                QPushButton:hover { background-color: #c0392b; }
+            """)
+            btn_yes.clicked.connect(self.accept)
+            btn_layout.addWidget(btn_yes)
+        else:
+            btn_ok = QPushButton("OK")
+            btn_ok.setCursor(Qt.PointingHandCursor)
+            btn_ok.setStyleSheet("""
+                QPushButton {
+                    background-color: #3498db; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
+                }
+                QPushButton:hover { background-color: #2980b9; }
+            """)
+            btn_ok.clicked.connect(self.accept)
+            btn_layout.addWidget(btn_ok)
+            
+        bg_layout.addLayout(btn_layout)
+        layout.addWidget(bg)
+        self.resize(300, 150)
 
 class QuickActionPanel(QWidget):
     action_triggered = Signal(int)
@@ -217,7 +292,10 @@ class SettingsDialog(QDialog):
         h_res_act = QHBoxLayout()
         h_res_act.addWidget(QLabel("アクション:"))
         self.cmb_action = QComboBox()
-        self.cmb_action.addItems(["なし", "シャットダウン", "スリープ", "再起動", "休止状態"])
+        self.cmb_action.addItem("シャットダウン", 1)
+        self.cmb_action.addItem("スリープ", 2)
+        self.cmb_action.addItem("再起動", 3)
+        self.cmb_action.addItem("休止状態", 4)
         h_res_act.addWidget(self.cmb_action)
         l_reserve.addLayout(h_res_act)
         
@@ -285,14 +363,15 @@ class SettingsDialog(QDialog):
         
         # 予約状態の同期
         if self.app_core.reserved_action > 0 and self.app_core.reserved_time:
-            self.cmb_action.setCurrentIndex(self.app_core.reserved_action)
+            idx = self.cmb_action.findData(self.app_core.reserved_action)
+            if idx >= 0:
+                self.cmb_action.setCurrentIndex(idx)
             self.datetime_edit.setDateTime(self.app_core.reserved_time)
-            action_text = self.cmb_action.currentText()
+            
+            action_text = self.cmb_action.itemText(idx) if idx >= 0 else str(self.app_core.reserved_action)
             self.lbl_reserve_status.setText(f"現在の予約: {action_text} ({self.app_core.reserved_time.toString('yyyy/MM/dd HH:mm:ss')})")
             self.lbl_reserve_status.setStyleSheet("color: blue; font-weight: bold;")
         else:
-            self.cmb_action.setCurrentIndex(0)
-            self.datetime_edit.setDateTime(QDateTime.currentDateTime())
             self.lbl_reserve_status.setText("現在の予約: なし")
             self.lbl_reserve_status.setStyleSheet("color: gray;")
 
@@ -306,38 +385,31 @@ class SettingsDialog(QDialog):
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
         msecs = QDateTime.currentDateTime().msecsTo(dt)
-        action_idx = self.cmb_action.currentIndex()
+        action_id = self.cmb_action.currentData()
         action_text = self.cmb_action.currentText()
-        
-        if action_idx == 0:
-            self.app_core.cancel_reserve_action()
-            self.lbl_reserve_status.setText("現在の予約: なし")
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "予約解除", "予約を解除しました。")
-            return
 
         if msecs > 0:
-            self.app_core.reserve_action(action_idx, msecs, dt)
+            self.app_core.reserve_action(action_id, msecs, dt)
             self.sync_with_core() # 表示更新
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に\n[{action_text}] を実行します。")
+            dlg = SilentAlert("予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に\n[{action_text}] を実行します。", self)
+            dlg.exec()
         else:
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "エラー", "現在時刻より後の時間を指定してください。")
+            dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
+            dlg.exec()
 
     def clear_reserve_clicked(self):
         self.app_core.cancel_reserve_action()
         self.sync_with_core()
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.information(self, "解除", "予約を解除しました。")
+        dlg = SilentAlert("解除", "予約を解除しました。", self)
+        dlg.exec()
 
     def set_wake_and_sleep(self):
         dt = self.wake_datetime.dateTime()
         secs = QDateTime.currentDateTime().secsTo(dt)
         
         if secs <= 0:
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "エラー", "現在時刻より後の時間を指定してください。")
+            dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
+            dlg.exec()
             return
             
         success = power_api.set_wake_timer(secs)
@@ -347,20 +419,20 @@ class SettingsDialog(QDialog):
             self.app_core.last_wake_result = "スリープ中..."
             self.sync_with_core()
             
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰予約をしました。\nこれよりPCをスリープさせます。")
+            dlg = SilentAlert("完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に復帰予約をしました。\nこれよりPCをスリープさせます。", self)
+            dlg.exec()
             self.app_core.execute_power_action(2, check_apps=False) # スリープ
         else:
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.critical(self, "エラー", "タイマーのセットに失敗しました。")
+            dlg = SilentAlert("エラー", "タイマーのセットに失敗しました。", self, is_warning=True)
+            dlg.exec()
 
     def clear_wake_clicked(self):
         power_api.clear_wake_timer()
         self.app_core.wake_target_time = None
         self.app_core.last_wake_result = "クリアされました"
         self.sync_with_core()
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.information(self, "解除", "復帰タイマーを解除しました。")
+        dlg = SilentAlert("解除", "復帰タイマーを解除しました。", self)
+        dlg.exec()
 
 class TrayApplication(QAbstractNativeEventFilter):
     def __init__(self):
@@ -569,14 +641,8 @@ class TrayApplication(QAbstractNativeEventFilter):
     def execute_power_action(self, action_id, check_apps=True):
         # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
         if power_api.is_prevent_sleep_active and action_id in (1, 2, 3, 4):
-            from PySide6.QtWidgets import QMessageBox
-            msgBox = QMessageBox()
-            msgBox.setIcon(QMessageBox.Critical)
-            msgBox.setWindowTitle("操作拒否")
-            msgBox.setText("スリープ抑止（ブロック）機能が有効です。\n操作を実行するには、まずブロックを解除してください。")
-            msgBox.setStandardButtons(QMessageBox.Ok)
-            msgBox.setWindowFlags(msgBox.windowFlags() | Qt.WindowStaysOnTopHint)
-            msgBox.exec()
+            dlg = SilentAlert("操作拒否", "スリープ抑止（ブロック）機能が有効です。\n操作を実行するには、まずブロックを解除してください。", is_warning=True)
+            dlg.exec()
             return
 
         # アプリチェックは「シャットダウン(1)」と「再起動(3)」のみ行う
