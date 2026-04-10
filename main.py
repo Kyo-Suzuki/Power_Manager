@@ -13,6 +13,8 @@ from power_api import power_api
 
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
+WM_POWERBROADCAST = 0x0218
+PBT_APMRESUMESUSPEND = 0x0007
 
 class NativeEventFilter(QObject):
     def __init__(self, check_func, parent=None):
@@ -80,87 +82,94 @@ class QuickActionPanel(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
+        # Qt.Popupをつけることで枠外クリック時などに自動で閉じる効果を強化
+        self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         
-        self.label = QLabel(
-            "キーボードショートカット待機中...\n\n"
-            "[1] シャットダウン\n"
-            "[2] スリープ\n"
-            "[3] 再起動\n"
-            "[4] 休止状態\n"
-            "[5] または [S] 設定画面を開く\n\n"
-            "[Esc] 閉じる"
-        )
-        self.label.setStyleSheet("""
-            QLabel {
-                background-color: rgba(30, 30, 30, 220);
-                color: white;
-                padding: 15px;
-                border-radius: 8px;
-                font-family: 'Segoe UI', 'Meiryo';
-                font-size: 14px;
+        # 背景パネル
+        container = QWidget()
+        container.setStyleSheet("""
+            QWidget {
+                background-color: rgba(35, 35, 35, 240);
+                border-radius: 10px;
+                border: 1px solid #666;
             }
         """)
-        layout.addWidget(self.label)
+        c_layout = QVBoxLayout(container)
+        c_layout.setSpacing(6)
         
+        lbl = QLabel("クイックアクション (キーボード入力可)")
+        lbl.setStyleSheet("color: #ddd; font-weight: bold; border: none; background: transparent; padding-bottom: 5px;")
+        c_layout.addWidget(lbl)
+        
+        def add_btn(text, action_id, bg_color):
+            btn = QPushButton(text)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {bg_color};
+                    color: white;
+                    border: none;
+                    padding: 10px;
+                    border-radius: 5px;
+                    font-size: 14px;
+                    text-align: left;
+                    font-weight: bold;
+                }}
+                QPushButton:hover {{
+                    background-color: rgba(255, 255, 255, 0.2);
+                    border: 2px solid {bg_color};
+                    padding: 8px; /* border分の調整 */
+                }}
+            """)
+            btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
+            c_layout.addWidget(btn)
+            return btn
+
+        # 各アクションを色分けしてボタン化
+        add_btn(" [1] シャットダウン", 1, "#b33939") # 赤系
+        add_btn(" [2] スリープ", 2, "#227093")      # 青系
+        add_btn(" [3] 再起動", 3, "#218c74")        # 緑系
+        add_btn(" [4] 休止状態", 4, "#84817a")      # 灰系
+        c_layout.addSpacing(5)
+        add_btn(" [5] 詳細設定・タイマー", 5, "#474787") # 紫系
+        
+        layout.addWidget(container)
+        
+    def on_btn_clicked(self, action_id):
+        self.action_triggered.emit(action_id)
+        self.hide()
+
     def keyPressEvent(self, event):
         key = event.key()
         if key == Qt.Key_1:
-            self.action_triggered.emit(1)
-            self.hide()
+            self.on_btn_clicked(1)
         elif key == Qt.Key_2:
-            self.action_triggered.emit(2)
-            self.hide()
+            self.on_btn_clicked(2)
         elif key == Qt.Key_3:
-            self.action_triggered.emit(3)
-            self.hide()
+            self.on_btn_clicked(3)
         elif key == Qt.Key_4:
-            self.action_triggered.emit(4)
-            self.hide()
+            self.on_btn_clicked(4)
         elif key == Qt.Key_5 or key == Qt.Key_S:
-            self.action_triggered.emit(5)
-            self.hide()
+            self.on_btn_clicked(5)
         elif key == Qt.Key_Escape:
             self.hide()
         else:
             super().keyPressEvent(event)
 
-    def show_at_cursor(self):
-        # 表示前にサイズを計算
-        self.adjustSize()
-        cursor_pos = QCursor.pos()
-        
-        # カーソル位置の少し上に、真ん中が来るようにX座標を計算
-        new_x = cursor_pos.x() - (self.width() // 2)
-        new_y = cursor_pos.y() - self.height() - 15  # カーソルより15px上
-        
-        # 画面の端からはみ出ないように補正
-        from PySide6.QtGui import QGuiApplication
-        screen = QGuiApplication.screenAt(cursor_pos)
-        if screen:
-            avail_rect = screen.availableGeometry()
-            if new_x + self.width() > avail_rect.right():
-                new_x = avail_rect.right() - self.width() - 5
-            if new_x < avail_rect.left():
-                new_x = avail_rect.left() + 5
-            if new_y < avail_rect.top(): # 上すぎる場合は下に出す
-                new_y = cursor_pos.y() + 15
+    def focusOutEvent(self, event):
+        """フォーカスが外れたら自動で閉じる"""
+        self.hide()
+        super().focusOutEvent(event)
 
-        self.move(new_x, new_y)
+    def show_at_cursor(self):
+        pos = QCursor.pos()
+        self.move(pos.x() - 100, pos.y() - 200)
         self.show()
         self.activateWindow()
-
-class WaitTimerThread(QThread):
-    finished_wait = Signal()
-
-    def run(self):
-        # ブロッキング呼び出し
-        if power_api.wait_for_timer():
-            self.finished_wait.emit()
 
 class SettingsDialog(QDialog):
     def __init__(self, app_core, parent=None):
@@ -241,10 +250,9 @@ class SettingsDialog(QDialog):
         h_wake_btns.addWidget(self.btn_clear_wake)
         l_wake.addLayout(h_wake_btns)
         
-        self.lbl_wake_status = QLabel("現在の復帰設定: なし")
-        self.lbl_wake_status.setStyleSheet("color: gray;")
+        self.lbl_wake_status = QLabel("前回の復帰結果: 記録なし")
+        self.lbl_wake_status.setStyleSheet("color: green; font-weight: bold;")
         l_wake.addWidget(self.lbl_wake_status)
-        
         
         group_wake.setLayout(l_wake)
         layout.addWidget(group_wake)
@@ -268,6 +276,10 @@ class SettingsDialog(QDialog):
             self.datetime_edit.setDateTime(QDateTime.currentDateTime())
             self.lbl_reserve_status.setText("現在の予約: なし")
             self.lbl_reserve_status.setStyleSheet("color: gray;")
+
+        
+        # 復帰結果の同期
+        self.lbl_wake_status.setText(f"前回の復帰結果: {self.app_core.last_wake_result}")
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
@@ -311,7 +323,9 @@ class SettingsDialog(QDialog):
             
         success = power_api.set_wake_timer(secs)
         if success:
-            self.app_core.start_wake_thread(self.chk_auto_block.isChecked())
+            self.app_core.wake_target_time = dt
+            self.app_core.auto_block_on_wake = self.chk_auto_block.isChecked()
+            self.app_core.last_wake_result = "スリープ中..."
             self.sync_with_core()
             
             from PySide6.QtWidgets import QMessageBox
@@ -323,8 +337,9 @@ class SettingsDialog(QDialog):
 
     def clear_wake_clicked(self):
         power_api.clear_wake_timer()
-        self.lbl_wake_status.setText("現在の復帰設定: なし")
-        self.lbl_wake_status.setStyleSheet("color: gray;")
+        self.app_core.wake_target_time = None
+        self.app_core.last_wake_result = "クリアされました"
+        self.sync_with_core()
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.information(self, "解除", "復帰タイマーを解除しました。")
 
@@ -340,8 +355,11 @@ class TrayApplication(QAbstractNativeEventFilter):
         # 変数の初期化
         self.reserved_action = 0
         self.reserved_time = None
-        self.wake_thread = None
+        
+        self.wake_target_time = None
         self.auto_block_on_wake = False
+        self.last_wake_result = "記録なし"
+        
         self.reserve_timer = QTimer()
         self.reserve_timer.setSingleShot(True)
         self.reserve_timer.timeout.connect(self.on_reserve_timeout)
@@ -354,30 +372,6 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.load_config()
 
         self.menu = QMenu()
-        
-        self.act_settings = QAction("統合設定・タイマー...", self.menu)
-        self.act_settings.triggered.connect(self.show_settings)
-        self.menu.addAction(self.act_settings)
-        
-        self.menu.addSeparator()
-
-        self.act_shutdown = QAction("シャットダウン", self.menu)
-        self.act_shutdown.triggered.connect(lambda: self.execute_power_action(1))
-        self.menu.addAction(self.act_shutdown)
-
-        self.act_sleep = QAction("スリープ", self.menu)
-        self.act_sleep.triggered.connect(lambda: self.execute_power_action(2))
-        self.menu.addAction(self.act_sleep)
-        
-        self.menu.addSeparator()
-        
-        self.act_block = QAction("システムスリープをブロック", self.menu)
-        self.act_block.setCheckable(True)
-        self.act_block.triggered.connect(self.toggle_block)
-        self.menu.addAction(self.act_block)
-
-        self.menu.addSeparator()
-
         self.act_quit = QAction("終了", self.menu)
         self.act_quit.triggered.connect(self.quit_app)
         self.menu.addAction(self.act_quit)
@@ -392,9 +386,6 @@ class TrayApplication(QAbstractNativeEventFilter):
         # 一度内部で画像としてレンダリングさせることで、フォントやスタイルの計算を事前に終わらせます
         # 画面には出さないため、「勝手に閉じる」などのバグは起きません
         self.quick_panel.grab()
-        
-        self.wake_thread = None
-        self.auto_block_on_wake = False
 
     def is_prevent_sleep_active(self):
         return power_api.is_prevent_sleep_active
@@ -448,7 +439,39 @@ class TrayApplication(QAbstractNativeEventFilter):
                     # 本当はここでダイアログを出すとOSのシャットダウンがタイムアウトになるので、トーストなどで知らせるかログを出す
                     # とりあえずブロックしてFALSEを返す
                     return True, 0
+            
+            # システムの復帰を検知
+            elif msg.message == WM_POWERBROADCAST:
+                if msg.wParam == PBT_APMRESUMESUSPEND:
+                    self.handle_system_resume()
+                    
         return False, 0
+
+    def handle_system_resume(self):
+        if self.wake_target_time:
+            now = QDateTime.currentDateTime()
+            # 予定時刻との差分（秒）を計算
+            diff_secs = now.secsTo(self.wake_target_time)
+            
+            # 手動かタイマーかの判定（予定より1分以上早く起きたら手動復帰とみなす）
+            if diff_secs > 60:
+                self.last_wake_result = f"手動で復帰 ({now.toString('HH:mm:ss')})"
+            else:
+                self.last_wake_result = f"タイマーで復帰成功 ({now.toString('HH:mm:ss')})"
+                
+                # 自動ブロック
+                if self.auto_block_on_wake:
+                    power_api.set_prevent_sleep(True)
+                    
+            power_api.clear_wake_timer()
+            self.wake_target_time = None
+            
+            self.update_tray_icon()
+            self.save_config()
+            
+            # 開いている設定画面があれば表示を更新する
+            if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
+                self.settings_dlg.sync_with_core()
 
     def draw_icon(self, color_name):
         pixmap = QPixmap(64, 64)
@@ -476,19 +499,13 @@ class TrayApplication(QAbstractNativeEventFilter):
         if prevent_active:
             self.tray.setIcon(self.draw_icon("red"))
             self.tray.setToolTip("Power Manager (スリープ抑止: 有効)")
-            if hasattr(self, 'act_block'):
-                self.act_block.setChecked(True)
         elif reservation_active:
             self.tray.setIcon(self.draw_icon("yellow"))
             tip = f"Power Manager (予約あり: {self.reserved_time.toString('HH:mm')})"
             self.tray.setToolTip(tip)
-            if hasattr(self, 'act_block'):
-                self.act_block.setChecked(False)
         else:
             self.tray.setIcon(self.draw_icon("blue"))
             self.tray.setToolTip("Power Manager")
-            if hasattr(self, 'act_block'):
-                self.act_block.setChecked(False)
 
     def toggle_block(self, checked):
         power_api.set_prevent_sleep(checked)
@@ -529,17 +546,6 @@ class TrayApplication(QAbstractNativeEventFilter):
             act = self.reserved_action
             self.cancel_reserve_action()
             self.execute_power_action(act, check_apps=True)
-
-    def start_wake_thread(self, auto_block):
-        self.auto_block_on_wake = auto_block
-        self.wake_thread = WaitTimerThread()
-        self.wake_thread.finished_wait.connect(self.on_wake_happened)
-        self.wake_thread.start()
-
-    def on_wake_happened(self):
-        if self.auto_block_on_wake:
-            power_api.set_prevent_sleep(True)
-            self.update_tray_icon()
 
     def execute_power_action(self, action_id, check_apps=True):
         # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
