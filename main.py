@@ -376,6 +376,12 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.quick_panel = QuickActionPanel()
         self.quick_panel.action_triggered.connect(self.on_quick_action)
         
+        # 初回起動のラグ対策 (ウォームアップ)
+        self.quick_panel.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.quick_panel.setGeometry(-1000, -1000, 1, 1)
+        self.quick_panel.show()
+        QTimer.singleShot(100, self.quick_panel.hide)
+        
         self.reserve_timer = QTimer()
         self.reserve_timer.setSingleShot(True)
         self.reserve_timer.timeout.connect(self.on_reserve_timeout)
