@@ -120,19 +120,26 @@ class PowerAPI:
         
         WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         
+        # 判定用の値を定義
+        GW_OWNER = 4
+        user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+        user32.GetWindow.restype = ctypes.c_void_p  # 0(NULL)を確実に判定するため
+        
         # 除外するEXE名（OS常駐プロセス）
         EXCLUDE_EXES = {
             "shellexperiencehost.exe", "searchhost.exe", "textinputhost.exe",
-            "systemsettings.exe", "applicationframehost.exe",
+            "systemsettings.exe", "applicationframehost.exe", "startmenuexperiencehost.exe"
         }
         # 除外するウィンドウタイトル
-        EXCLUDE_TITLES = {
-            "Program Manager", "Settings", "設定",
-            "Microsoft Text Input Application",
-        }
+        EXCLUDE_TITLES = {"Program Manager", "Settings", "設定", "Microsoft Text Input Application"}
         
         def enum_windows_proc(hwnd, lParam):
             if not user32.IsWindowVisible(hwnd):
+                return True
+            
+            # オーナーを持つウィンドウ（サブウィンドウ等）は除外
+            owner = user32.GetWindow(hwnd, GW_OWNER)
+            if owner: # 0(NULL)以外なら除外
                 return True
             
             length = user32.GetWindowTextLengthW(hwnd)
@@ -146,16 +153,13 @@ class PowerAPI:
             if not title or title in EXCLUDE_TITLES:
                 return True
             
-            # ツールウィンドウは除外
-            ExStyle = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
-            if ExStyle & 0x00000080:  # WS_EX_TOOLWINDOW
+            # ツールウィンドウ属性を除外
+            ExStyle = user32.GetWindowLongW(hwnd, -20)
+            if ExStyle & 0x00000080: # WS_EX_TOOLWINDOW
                 return True
             
-            # 実行ファイル名の取得
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            
-            # 自分自身は除外
             if pid.value == my_pid:
                 return True
             
