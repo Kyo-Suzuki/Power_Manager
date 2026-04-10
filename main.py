@@ -348,8 +348,8 @@ class SettingsDialog(QDialog):
         h_wake_btns.addWidget(self.btn_clear_wake)
         l_wake.addLayout(h_wake_btns)
         
-        self.lbl_wake_status = QLabel("前回の復帰結果: 記録なし")
-        self.lbl_wake_status.setStyleSheet("color: green; font-weight: bold;")
+        self.lbl_wake_status = QLabel("前回の復帰結果: なし")
+        self.lbl_wake_status.setStyleSheet("color: gray;")
         l_wake.addWidget(self.lbl_wake_status)
         
         group_wake.setLayout(l_wake)
@@ -378,7 +378,12 @@ class SettingsDialog(QDialog):
 
         
         # 復帰結果の同期
-        self.lbl_wake_status.setText(f"前回の復帰結果: {self.app_core.last_wake_result}")
+        res = self.app_core.last_wake_result
+        self.lbl_wake_status.setText(f"前回の復帰結果: {res}")
+        if res == "なし":
+            self.lbl_wake_status.setStyleSheet("color: gray;")
+        else:
+            self.lbl_wake_status.setStyleSheet("color: #27ae60; font-weight: bold;")
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
