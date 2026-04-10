@@ -88,73 +88,49 @@ class SilentAlert(QDialog):
         self.setAttribute(Qt.WA_TranslucentBackground)
         
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
         
-        bg = QWidget()
-        bg.setStyleSheet("""
-            QWidget {
-                background-color: #ffffff;
-                border: 1px solid #cccccc;
-                border-radius: 8px;
-            }
+        self.container = QWidget()
+        bg_col = "rgba(255, 230, 230, 0.95)" if is_warning else "rgba(240, 248, 255, 0.95)"
+        border_col = "#e74c3c" if is_warning else "#3498db"
+        
+        self.container.setStyleSheet(f"""
+            QWidget {{ background-color: {bg_col}; border: 2px solid {border_col}; border-radius: 10px; }}
         """)
-        bg_layout = QVBoxLayout(bg)
-        bg_layout.setContentsMargins(20, 20, 20, 20)
+        c_layout = QVBoxLayout(self.container)
         
-        lbl_title = QLabel(title)
-        color = "#c0392b" if is_warning else "#2980b9"
-        lbl_title.setStyleSheet(f"color: {color}; font-weight: bold; font-size: 16px; border: none; background: transparent;")
-        bg_layout.addWidget(lbl_title)
+        title_lbl = QLabel(title)
+        title_lbl.setStyleSheet(f"font-weight: bold; font-size: 16px; color: {border_col}; border: none;")
+        c_layout.addWidget(title_lbl)
         
-        bg_layout.addSpacing(10)
-        
-        lbl_msg = QLabel(message)
-        lbl_msg.setStyleSheet("color: #333333; font-size: 14px; border: none; background: transparent;")
-        lbl_msg.setWordWrap(True)
-        bg_layout.addWidget(lbl_msg)
-        
-        bg_layout.addSpacing(20)
+        msg_lbl = QLabel(message)
+        msg_lbl.setStyleSheet("font-size: 14px; color: #333333; border: none;")
+        msg_lbl.setWordWrap(True)
+        c_layout.addWidget(msg_lbl)
         
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
         
         if show_cancel:
-            btn_no = QPushButton("いいえ")
-            btn_no.setCursor(Qt.PointingHandCursor)
-            btn_no.setStyleSheet("""
-                QPushButton {
-                    background-color: #f1f2f6; color: #333; border: 1px solid #ccc; padding: 8px 20px; border-radius: 4px; font-weight: bold;
-                }
-                QPushButton:hover { background-color: #dfe4ea; }
+            self.btn_cancel = QPushButton("キャンセル")
+            self.btn_cancel.setFixedWidth(100)
+            self.btn_cancel.setStyleSheet("""
+                QPushButton { background-color: #95a5a6; color: white; border-radius: 5px; padding: 5px; }
+                QPushButton:hover { background-color: #7f8c8d; }
             """)
-            btn_no.clicked.connect(self.reject)
-            btn_layout.addWidget(btn_no)
+            self.btn_cancel.clicked.connect(self.reject)
+            btn_layout.addWidget(self.btn_cancel)
             
-            btn_yes = QPushButton("はい")
-            btn_yes.setCursor(Qt.PointingHandCursor)
-            btn_yes.setStyleSheet("""
-                QPushButton {
-                    background-color: #e74c3c; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
-                }
-                QPushButton:hover { background-color: #c0392b; }
-            """)
-            btn_yes.clicked.connect(self.accept)
-            btn_layout.addWidget(btn_yes)
-        else:
-            btn_ok = QPushButton("OK")
-            btn_ok.setCursor(Qt.PointingHandCursor)
-            btn_ok.setStyleSheet("""
-                QPushButton {
-                    background-color: #3498db; color: white; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold;
-                }
-                QPushButton:hover { background-color: #2980b9; }
-            """)
-            btn_ok.clicked.connect(self.accept)
-            btn_layout.addWidget(btn_ok)
-            
-        bg_layout.addLayout(btn_layout)
-        layout.addWidget(bg)
-        self.resize(300, 150)
+        self.btn_ok = QPushButton("OK")
+        self.btn_ok.setFixedWidth(100)
+        self.btn_ok.setStyleSheet(f"""
+            QPushButton {{ background-color: {border_col}; color: white; border-radius: 5px; padding: 5px; }}
+            QPushButton:hover {{ background-color: {border_col}; opacity: 0.8; }}
+        """)
+        self.btn_ok.clicked.connect(self.accept)
+        btn_layout.addWidget(self.btn_ok)
+        
+        c_layout.addLayout(btn_layout)
+        layout.addWidget(self.container)
 
 class QuickActionPanel(QWidget):
     action_triggered = Signal(int)
@@ -367,7 +343,7 @@ class SettingsDialog(QDialog):
 
         h_wake_btns = QHBoxLayout()
         self.btn_set_wake = QPushButton("復帰タイマーをセット")
-        self.btn_set_wake.clicked.connect(self.set_wake_and_sleep)
+        self.btn_set_wake.clicked.connect(self.set_wake_timer)
         h_wake_btns.addWidget(self.btn_set_wake)
         
         self.btn_clear_wake = QPushButton("復帰設定を解除")
@@ -417,15 +393,23 @@ class SettingsDialog(QDialog):
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
-        msecs = QDateTime.currentDateTime().msecsTo(dt)
+        now = QDateTime.currentDateTime()
+        msecs = now.msecsTo(dt)
         action_id = self.cmb_action.currentData()
         action_text = self.cmb_action.currentText()
 
         if msecs > 0:
-            self.app_core.reserve_action(action_id, msecs, dt)
-            self.sync_with_core() # 表示更新
-            dlg = SilentAlert("予約完了", f"{dt.toString('yyyy/MM/dd HH:mm:ss')} に\n[{action_text}] を実行します。", self)
-            dlg.exec()
+            secs = msecs // 1000
+            hours = secs // 3600
+            mins = (secs % 3600) // 60
+            
+            time_str = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
+            confirm_msg = f"今から 【{time_str}】 に\n[{action_text}] を実行します。\n\nよろしいですか？"
+            
+            dlg = SilentAlert("予約の確認", confirm_msg, self, show_cancel=True)
+            if dlg.exec() == QDialog.Accepted:
+                self.app_core.reserve_action(action_id, msecs, dt)
+                self.sync_with_core()
         else:
             dlg = SilentAlert("エラー", "現在時刻より後の時間を指定してください。", self, is_warning=True)
             dlg.exec()
