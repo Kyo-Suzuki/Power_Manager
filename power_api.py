@@ -2,6 +2,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import subprocess
+import re
 
 # Windows DLLs
 kernel32 = ctypes.windll.kernel32
@@ -99,6 +100,27 @@ class PowerAPI:
         # fResume = True (OSを復帰させる)
         success = SetWaitableTimer(self.wake_timer_handle, ctypes.byref(due_time), 0, None, None, True)
         return bool(success)
+        
+    def is_wake_timer_permitted(self):
+        """OS側の『スリープ解除タイマーの許可』が有効になっているかチェックする"""
+        try:
+            # エイリアス: SUB_SLEEP, RTCWAKE を使用
+            result = subprocess.check_output(
+                "powercfg /query SCHEME_CURRENT SUB_SLEEP RTCWAKE",
+                shell=True, encoding="cp932", errors="replace", creationflags=0x08000000 
+            )
+            
+            # コロンの後の「0x0000000x」形式をすべて抽出
+            indices = re.findall(r": (0x[0-9a-fA-F]+)", result)
+            if indices:
+                # 1:有効 以外（0:無効、2:重要なタイマーのみ）はすべて警告対象(False)とする
+                for idx_str in indices:
+                    if int(idx_str, 16) != 1:
+                        return False
+            return True
+        except:
+            pass
+        return True
         
     def wait_for_timer(self):
         """タイマーが発火するまでブロックする（別スレッドで呼ぶこと）"""

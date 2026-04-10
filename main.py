@@ -471,17 +471,18 @@ class SettingsDialog(QDialog):
             time_display = f"{date_pref} {dt.toString('HH:mm:ss')}"
             time_rel = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
             
-            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に復帰予約をし、\nシステムを【{target_name}】させます。\n\nよろしいですか？"
+            # --- ここでOSの設定チェック & デバッグ出力 ---
+            is_permitted = power_api.is_wake_timer_permitted()
+            
+            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に復帰予約をし、\nシステムを【{target_name}】させます。"
+            
+            if not is_permitted:
+                confirm_msg += "\n\n⚠️【重要：OS設定の警告】\n電源設定で『スリープ解除タイマーの許可』が無効です。\nこのままでは自動復帰が動作しません。"
+
+            confirm_msg += "\n\nよろしいですか？"
             
             dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
-                # OS側の許可設定をチェック
-                if not power_api.is_wake_timer_permitted():
-                    msg = "【警告】\nOSの電源設定で『スリープ解除タイマーの許可』が無効になっています。\nこのままでは自動復帰が動作しません。\n設定を変更してから再実行することをお勧めします。"
-                    dlg_warn = SilentAlert("OS設定の警告", msg, self, is_warning=True)
-                    dlg_warn.exec()
-                    # 警告を出してもセット自体は試みる（ユーザーの判断に委ねる）
-
                 # 再計算
                 final_secs = QDateTime.currentDateTime().secsTo(dt)
                 if final_secs <= 0:
