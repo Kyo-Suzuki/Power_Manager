@@ -145,8 +145,8 @@ class QuickActionPanel(QWidget):
         self.blink_timer = QTimer(self)
         self.blink_timer.timeout.connect(self.do_blink)
         
-        # サイズを固定して、画面切り替え時のガタつきを防ぐ
-        self.setFixedSize(250, 330)
+        # サイズを固定（項目が増えたので高さを370に調整）
+        self.setFixedSize(250, 370)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
@@ -180,9 +180,16 @@ class QuickActionPanel(QWidget):
         add_menu_btn(" [3] 再起動", 3, "#27ae60")
         add_menu_btn(" [4] 休止状態", 4, "#95a5a6")
         c_layout.addSpacing(5)
-        add_menu_btn(" [5] 詳細設定・タイマー", 5, "#9b59b6")
+        self.btn_toggle_block = add_menu_btn(" [5] スリープブロック", 5, "#e67e22")
+        add_menu_btn(" [6] 詳細設定・タイマー", 6, "#9b59b6")
         
         layout.addWidget(self.container)
+
+    def update_button_texts(self):
+        # 現在の状態に合わせてボタンテキストを更新
+        is_active = power_api.is_prevent_sleep_active
+        status_text = "解除" if is_active else "有効"
+        self.btn_toggle_block.setText(f" [5] スリープブロック：{status_text}")
 
     def set_btn_style(self, btn, bg_color, is_highlighted):
         # ホバーエフェクト（CSS）をやめ、Python側で点滅状態のみスタイルを切り替える
@@ -196,9 +203,10 @@ class QuickActionPanel(QWidget):
             """)
 
     def on_btn_clicked(self, action_id):
-        if action_id == 5: 
+        if action_id in (5, 6): 
+            # 5:ブロック切替, 6:詳細設定 は確認なしで即時実行
             self.stop_blink()
-            self.action_triggered.emit(5)
+            self.action_triggered.emit(action_id)
             self.hide()
             return
             
@@ -236,6 +244,7 @@ class QuickActionPanel(QWidget):
         elif key == Qt.Key_3: self.on_btn_clicked(3)
         elif key == Qt.Key_4: self.on_btn_clicked(4)
         elif key == Qt.Key_5: self.on_btn_clicked(5)
+        elif key == Qt.Key_6: self.on_btn_clicked(6)
         elif key == Qt.Key_Return or key == Qt.Key_Enter:
             if self.pending_action_id:
                 self.on_btn_clicked(self.pending_action_id)
@@ -251,6 +260,7 @@ class QuickActionPanel(QWidget):
 
     def show_at_cursor(self):
         self.stop_blink()
+        self.update_button_texts()
         cursor_pos = QCursor.pos()
         new_x = cursor_pos.x() - (self.width() // 2)
         new_y = cursor_pos.y() - self.height() - 15
@@ -675,8 +685,12 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.quick_panel.show_at_cursor()
 
     def on_quick_action(self, action_id):
-        if action_id == 5:
+        if action_id == 6:
             self.show_settings()
+        elif action_id == 5:
+            # スリープブロックのトグル実行
+            current = power_api.is_prevent_sleep_active
+            self.toggle_block(not current)
         else:
             self.execute_power_action(action_id)
 
