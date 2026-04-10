@@ -128,14 +128,33 @@ class PowerAPI:
                     user32.GetWindowTextW(hwnd, buff, length + 1)
                     title = buff.value
                     
+                    # 実行ファイル名の取得
+                    pid = wintypes.DWORD()
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    
+                    # PROCESS_QUERY_LIMITED_INFORMATION (0x1000)
+                    h_proc = kernel32.OpenProcess(0x1000, False, pid)
+                    app_name = "Unknown"
+                    if h_proc:
+                        path_buff = ctypes.create_unicode_buffer(260)
+                        size = wintypes.DWORD(260)
+                        if kernel32.QueryFullProcessImageNameW(h_proc, 0, path_buff, ctypes.byref(size)):
+                            app_name = os.path.basename(path_buff.value)
+                        kernel32.CloseHandle(h_proc)
+
                     # 不要なウィンドウや見えないウィンドウ等のフィルタリング
-                    # (簡易的なフィルタ。実際にはGWL_STYLE等もチェックした方が確実)
+                    if app_name.lower() in ("explorer.exe", "shellexperiencehost.exe", "searchhost.exe"):
+                        return True
+                        
                     if title not in ("Program Manager", "Settings", "設定") and len(title.strip()) > 0:
                         ExStyle = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE = -20
                         WS_EX_TOOLWINDOW = 0x00000080
-                        # ToolWindow属性を持たないもの=タスクバーに出るような主要アプリ
                         if not (ExStyle & WS_EX_TOOLWINDOW):
-                            apps.append({"hwnd": hwnd, "title": title})
+                            apps.append({
+                                "hwnd": hwnd, 
+                                "title": title, 
+                                "app_name": app_name
+                            })
             return True
 
         user32.EnumWindows(WNDENUMPROC(enum_windows_proc), 0)

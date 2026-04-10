@@ -33,10 +33,18 @@ class AppCheckDialog(QDialog):
         layout.addWidget(lbl)
         
         self.list_widget = QListWidget()
+        from collections import Counter
+        counts = Counter([app["app_name"] for app in self.apps])
+        
+        displayed_apps = set()
         for app in self.apps:
-            item = QListWidgetItem(app["title"])
-            item.setData(Qt.UserRole, app["hwnd"])
-            self.list_widget.addItem(item)
+            app_name = app["app_name"]
+            if app_name not in displayed_apps:
+                count = counts[app_name]
+                display_text = app_name if count == 1 else f"{app_name} ({count})"
+                item = QListWidgetItem(display_text)
+                self.list_widget.addItem(item)
+                displayed_apps.add(app_name)
         
         layout.addWidget(self.list_widget)
         
