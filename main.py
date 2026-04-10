@@ -160,42 +160,40 @@ class QuickActionPanel(QWidget):
         self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         
-        self.current_action_id = None
+        self.pending_action_id = None
+        self.is_blink_bright = False
+        self.blink_timer = QTimer(self)
+        self.blink_timer.timeout.connect(self.do_blink)
+        
         # サイズを固定して、画面切り替え時のガタつきを防ぐ
         self.setFixedSize(250, 330)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
         
-        # スタックウィジェットで画面を切り替える
-        from PySide6.QtWidgets import QStackedWidget, QSizePolicy
-        self.stack = QStackedWidget()
-        
-        # --- ページ1: メニュー選択 ---
-        self.menu_page = QWidget()
-        m_layout = QVBoxLayout(self.menu_page)
-        m_layout.setContentsMargins(0,0,0,0)
-        
-        container = QWidget()
-        container.setStyleSheet("""
+        self.container = QWidget()
+        self.container.setStyleSheet("""
             QWidget { background-color: rgba(255, 255, 255, 245); border-radius: 10px; border: 1px solid #cccccc; }
         """)
-        c_layout = QVBoxLayout(container)
+        c_layout = QVBoxLayout(self.container)
         c_layout.setSpacing(6)
         
         lbl = QLabel("クイックアクション")
         lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding: 5px;")
         c_layout.addWidget(lbl)
         
+        self.buttons = {}
+        self.btn_colors = {}
+        
         def add_menu_btn(text, action_id, bg_color):
             btn = QPushButton(text)
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet(f"""
-                QPushButton {{ background-color: {bg_color}; color: white; border: none; padding: 10px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
-                QPushButton:hover {{ background-color: transparent; color: {bg_color}; border: 2px solid {bg_color}; padding: 8px; }}
-            """)
-            btn.clicked.connect(lambda: self.prepare_action(action_id, text))
+            self.set_btn_style(btn, bg_color, False)
+            btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
             c_layout.addWidget(btn)
+            self.buttons[action_id] = btn
+            self.btn_colors[action_id] = bg_color
+            return btn
 
         add_menu_btn(" [1] シャットダウン", 1, "#e74c3c")
         add_menu_btn(" [2] スリープ", 2, "#3498db")
@@ -204,74 +202,75 @@ class QuickActionPanel(QWidget):
         c_layout.addSpacing(5)
         add_menu_btn(" [5] 詳細設定・タイマー", 5, "#9b59b6")
         
-        m_layout.addWidget(container)
-        self.stack.addWidget(self.menu_page)
-        
-        # --- ページ2: 確定確認 ---
-        self.confirm_page = QWidget()
-        conf_layout = QVBoxLayout(self.confirm_page)
-        conf_layout.setContentsMargins(0,0,0,0)
-        
-        # 画面全体をクリックで確定にするための大きなボタン
-        self.btn_main_confirm = QPushButton("")
-        self.btn_main_confirm.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.btn_main_confirm.setCursor(Qt.PointingHandCursor)
-        self.btn_main_confirm.setStyleSheet("""
-            QPushButton { 
-                background-color: #fff3e0; color: #d35400; border: 2px solid #d35400; 
-                border-radius: 10px; font-size: 16px; font-weight: bold; text-align: center;
-            }
-            QPushButton:hover { background-color: #ffe0b2; }
-        """)
-        self.btn_main_confirm.clicked.connect(self.commit_action)
-        conf_layout.addWidget(self.btn_main_confirm)
-        
-        self.stack.addWidget(self.confirm_page)
-        
-        layout.addWidget(self.stack)
+        layout.addWidget(self.container)
 
-    def prepare_action(self, action_id, text):
+    def set_btn_style(self, btn, bg_color, is_highlighted):
+        # ホバーエフェクト（CSS）をやめ、Python側で点滅状態のみスタイルを切り替える
+        if is_highlighted:
+            btn.setStyleSheet(f"""
+                QPushButton {{ background-color: white; color: {bg_color}; border: 2px solid {bg_color}; padding: 8px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
+            """)
+        else:
+            btn.setStyleSheet(f"""
+                QPushButton {{ background-color: {bg_color}; color: white; border: none; padding: 10px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
+            """)
+
+    def on_btn_clicked(self, action_id):
         if action_id == 5: 
+            self.stop_blink()
             self.action_triggered.emit(5)
             self.hide()
             return
             
-        self.current_action_id = action_id
-        clean_text = text.split("] ")[-1]
-        self.btn_main_confirm.setText(f"【{clean_text}】\n\nここをクリックするか\nEnterで実行確定")
-        self.stack.setCurrentIndex(1)
-
-    def commit_action(self):
-        if self.current_action_id:
-            self.action_triggered.emit(self.current_action_id)
+        if self.pending_action_id == action_id:
+            # 2回目のクリック（またはキー）で確定
+            self.stop_blink()
+            self.action_triggered.emit(action_id)
             self.hide()
+        else:
+            # 初回クリックで点滅状態へ
+            self.stop_blink()
+            self.pending_action_id = action_id
+            self.is_blink_bright = True
+            self.set_btn_style(self.buttons[action_id], self.btn_colors[action_id], True)
+            self.blink_timer.start(300) # 300ms間隔で点滅
 
-    def back_to_menu(self):
-        self.current_action_id = None
-        self.stack.setCurrentIndex(0)
+    def stop_blink(self):
+        self.blink_timer.stop()
+        if self.pending_action_id and self.pending_action_id in self.buttons:
+            self.set_btn_style(self.buttons[self.pending_action_id], self.btn_colors[self.pending_action_id], False)
+        self.pending_action_id = None
+        self.is_blink_bright = False
+
+    def do_blink(self):
+        if self.pending_action_id and self.pending_action_id in self.buttons:
+            self.is_blink_bright = not self.is_blink_bright
+            btn = self.buttons[self.pending_action_id]
+            color = self.btn_colors[self.pending_action_id]
+            self.set_btn_style(btn, color, self.is_blink_bright)
 
     def keyPressEvent(self, event):
         key = event.key()
-        if self.stack.currentIndex() == 0:
-            if key == Qt.Key_1: self.prepare_action(1, "シャットダウン")
-            elif key == Qt.Key_2: self.prepare_action(2, "スリープ")
-            elif key == Qt.Key_3: self.prepare_action(3, "再起動")
-            elif key == Qt.Key_4: self.prepare_action(4, "休止状態")
-            elif key == Qt.Key_5: self.prepare_action(5, "詳細設定")
-            elif key == Qt.Key_Escape: self.hide()
-        else: # 確定画面
-            if key == Qt.Key_Return or key == Qt.Key_Enter:
-                self.commit_action()
-            elif key == Qt.Key_Escape:
-                self.back_to_menu()
+        if key == Qt.Key_1: self.on_btn_clicked(1)
+        elif key == Qt.Key_2: self.on_btn_clicked(2)
+        elif key == Qt.Key_3: self.on_btn_clicked(3)
+        elif key == Qt.Key_4: self.on_btn_clicked(4)
+        elif key == Qt.Key_5: self.on_btn_clicked(5)
+        elif key == Qt.Key_Return or key == Qt.Key_Enter:
+            if self.pending_action_id:
+                self.on_btn_clicked(self.pending_action_id)
+        elif key == Qt.Key_Escape:
+            if self.pending_action_id:
+                self.stop_blink()
+            else:
+                self.hide()
         
     def focusOutEvent(self, event):
         self.hide()
         super().focusOutEvent(event)
 
     def show_at_cursor(self):
-        self.current_action_id = None
-        self.stack.setCurrentIndex(0)
+        self.stop_blink()
         cursor_pos = QCursor.pos()
         new_x = cursor_pos.x() - (self.width() // 2)
         new_y = cursor_pos.y() - self.height() - 15
