@@ -165,7 +165,7 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         
         # --- スリープブロック ---
-        group_block = QGroupBox("スリープ・シャットダウン抑止機能 (DontSleep)")
+        group_block = QGroupBox("スリープ・シャットダウン抑止機能")
         l_block = QVBoxLayout()
         self.chk_block = QCheckBox("システムのスリープを強力にブロックする")
         self.chk_block.setChecked(power_api.is_prevent_sleep_active)
@@ -175,7 +175,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(group_block)
 
         # --- 予約実行 ---
-        group_reserve = QGroupBox("予約実行 (ShutdownExpress)")
+        group_reserve = QGroupBox("予約実行")
         l_reserve = QVBoxLayout()
         h_res_act = QHBoxLayout()
         h_res_act.addWidget(QLabel("アクション:"))
@@ -198,7 +198,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(group_reserve)
         
         # --- 復帰タイマー ---
-        group_wake = QGroupBox("復帰タイマー (sample.hsp互換)")
+        group_wake = QGroupBox("復帰タイマー")
         l_wake = QVBoxLayout()
         
         h_wake_time = QHBoxLayout()
