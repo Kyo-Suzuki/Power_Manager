@@ -212,37 +212,19 @@ class QuickActionPanel(QWidget):
         conf_layout = QVBoxLayout(self.confirm_page)
         conf_layout.setContentsMargins(0,0,0,0)
         
-        conf_container = QWidget()
-        conf_container.setStyleSheet("QWidget { background-color: white; border-radius: 10px; border: 2px solid #333; }")
-        cc_layout = QVBoxLayout(conf_container)
-        cc_layout.setContentsMargins(10, 10, 10, 10)
-        
         # 画面全体をクリックで確定にするための大きなボタン
         self.btn_main_confirm = QPushButton("")
         self.btn_main_confirm.setCursor(Qt.PointingHandCursor)
         self.btn_main_confirm.setStyleSheet("""
             QPushButton { 
-                background-color: #f9f9f9; color: #d35400; border: 1px dashed #ccc; padding: 20px; 
-                border-radius: 8px; font-size: 16px; font-weight: bold; text-align: center;
+                background-color: #fff3e0; color: #d35400; border: 2px solid #d35400; 
+                border-radius: 10px; font-size: 16px; font-weight: bold; text-align: center;
             }
-            QPushButton:hover { background-color: #fff3e0; border: 1px solid #d35400; }
+            QPushButton:hover { background-color: #ffe0b2; }
         """)
         self.btn_main_confirm.clicked.connect(self.commit_action)
-        cc_layout.addWidget(self.btn_main_confirm, 1) # 1を指定して広げる
+        conf_layout.addWidget(self.btn_main_confirm)
         
-        cc_layout.addSpacing(10)
-        
-        # キャンセルボタンを下に配置
-        self.btn_cancel = QPushButton("キャンセル (Esc)")
-        self.btn_cancel.setCursor(Qt.PointingHandCursor)
-        self.btn_cancel.setStyleSheet("""
-            QPushButton { background-color: #95a5a6; color: white; border: none; padding: 8px; border-radius: 4px; font-weight: bold; }
-            QPushButton:hover { background-color: #7f8c8d; }
-        """)
-        self.btn_cancel.clicked.connect(self.back_to_menu)
-        cc_layout.addWidget(self.btn_cancel)
-        
-        conf_layout.addWidget(conf_container)
         self.stack.addWidget(self.confirm_page)
         
         layout.addWidget(self.stack)
