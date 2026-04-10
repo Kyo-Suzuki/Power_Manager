@@ -1,0 +1,329 @@
+//スリープ解除タイマー見て
+
+
+#include "kernel32.as"
+#include "user32.as"
+
+#module _st_
+#uselib "advapi32.dll"
+#func OpenProcessToken "OpenProcessToken" int, int, var
+#func LookupPrivilegeValue "LookupPrivilegeValueA" sptr, sptr, var
+#func AdjustTokenPrivileges "AdjustTokenPrivileges" int, int, var, int, int, int
+#uselib "powrprof.dll"
+#func SetSuspendState "SetSuspendState" int,int,int
+#define EWX_LOGOFF 0	// ログオフ
+#define EWX_SHUTDOWN 1	// シャットダウン
+#define EWX_REBOOT 2	// 再起動
+#define EWX_FORCE 4 	// 強制
+#define EWX_POWEROFF 8	// 電源を切る
+#define TOKEN_QUERY 0x08
+#define TOKEN_ADJUST_PRIVILEGES 0x20
+#define SE_SHUTDOWN_NAME "SeShutdownPrivilege"
+#define SE_PRIVILEGE_ENABLED 0x02
+
+#deffunc SetWaitTimer int y, int m, int d, int h, int min, int s
+	if hTimer != 0 : return -1
+	dim systime, 4
+	dim filetime, 2
+	dim utctime, 2
+	wpoke systime, 0, y
+	wpoke systime, 2, m
+	wpoke systime, 6, d
+	wpoke systime, 8, h
+	wpoke systime, 10, min
+	wpoke systime, 12, s
+	wpoke systime, 14, 0
+	SystemTimeToFileTime varptr(systime), varptr(filetime)
+	LocalFileTimeToFileTime varptr(filetime), varptr(utctime)
+	CreateWaitableTimer 0, 0, 0
+	hTimer = stat
+	SetWaitableTimer hTimer, varptr(utctime), 0, 0, 0, 1
+return
+#deffunc SetSystemPower int mode, int force
+	f = 0
+	if force == 1 : f = EWX_FORCE
+	switch mode
+		case 0
+			// ログオフ
+			ExitWindowsEx (f + EWX_LOGOFF), 0
+			swbreak
+		case 1
+			// シャットダウン
+			ExitWindowsEx (f + EWX_SHUTDOWN), 0
+			swbreak
+		case 2
+			// 再起動
+			ExitWindowsEx (f + EWX_REBOOT), 0
+			swbreak
+		case 3
+			// 電源を切る
+			ExitWindowsEx (f + EWX_POWEROFF), 0
+			swbreak
+		case 4
+			// 休止状態
+			SetSuspendState 1, 0, 0
+			swbreak
+		case 5
+			// スタンバイ
+			SetSuspendState 0, 0, 0
+			swbreak
+		case 6
+			// 休止状態(自動復帰しない様子)
+			SetSystemPowerState 0, force
+			swbreak
+		case 7
+			// スタンバイ(自動復帰しない様子)
+			SetSystemPowerState 1, force
+			swbreak
+	swend
+return stat
+// 待機用
+#deffunc SetWaitForSingleObject
+	if hTimer == 0 : return -1 
+	WaitForSingleObject hTimer, 0xFFFFFFFF
+	SetThreadExecutionState 0x00000001 | 0x00000002
+	CloseHandle hTimer
+	if stat != 0 : hTimer = 0
+return 0
+// タイマーのクリア
+#deffunc ClearTimer
+	if hTimer == 0 : return -1 
+	CloseHandle hTimer
+	if stat != 0 : hTimer = 0 : return 0
+return -1
+// 権限昇格
+#deffunc SetPrivileges
+	dim Luid, 2
+	dim tokenNew, 16
+	dim tokenPre, 16
+	GetCurrentProcess
+	hProcess = stat
+	OpenProcessToken hProcess, TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, hToken
+	if stat == 0 : return -1
+	LookupPrivilegeValue 0, SE_SHUTDOWN_NAME, Luid
+	if stat == 0 : return -2
+	tokenNew(0) = 1
+	memcpy tokenNew(1), Luid, 8
+	tokenNew(3) = SE_PRIVILEGE_ENABLED
+	AdjustTokenPrivileges hToken, 0, tokenNew, 16, varptr(tokenPre), varptr(ret)
+	if stat == 0 : return -3
+return 0
+#global
+
+// 本文
+
+	//デフォルト入力
+	Year    = ""+gettime(0)+""              ; 西暦年(4桁:yyyy)                
+	Month   = strf("%02d", gettime(1))      ; 月    (2桁:MM)                
+	Day     = strf("%02d", gettime(3))      ; 日    (2桁:dd) 
+
+	jikoku_01=""+Year+"/"+Month+"/"+Day+" "
+	jikoku_02=""
+	
+	screen 0,700,270,0
+	title "スリープタイマーZZZ ※電源オプション確認"
+	
+	cls 1
+	objmode 2
+	
+	//背景色
+	color 35,70,220
+	boxf 0,0,700,60
+	
+	//タイトル
+	pos 10,0
+	color 195,205,255
+	font "FOT-UD角ゴ_ラージ Pr6 DB",36,0
+	mes "スリープ制御タイマー"
+	
+	//入力（1）
+	pos 10,67
+	color 0,0,0
+	font "FOT-UD角ゴ_ラージ Pr6 DB",24,0
+	mes "●復帰時刻"
+	
+	pos 200,75
+	font "FOT-UD角ゴ_ラージ Pr6 M",14,0
+	input jikoku_01,178,32,19
+	
+	pos 390,77
+	font "FOT-UD角ゴ_ラージ Pr6 DB",14,0
+	mes "YYYY/MM/DD hh:mm:ss (40-45秒ラグあり)"
+	
+	//入力（2）
+	pos 10,122
+	color 0,0,0
+	font "FOT-UD角ゴ_ラージ Pr6 DB",24,0
+	mes "●再スリープ"
+	
+	pos 200,130
+	font "FOT-UD角ゴ_ラージ Pr6 M",14,0
+	input jikoku_02,80,32,8
+	
+	pos 390,132
+	font "FOT-UD角ゴ_ラージ Pr6 DB",14,0
+	mes "復帰から<hh:mm:ss>でスリープ"
+	
+	//実行ボタン
+	pos 10,200
+	objsize 100,50
+	font "FOT-UD角ゴ_ラージ Pr6 DB",20,0
+	button "スリープ",*Button1
+	
+	//再実行ボタン
+	pos 120,200
+	objsize 100,50
+	font "FOT-UD角ゴ_ラージ Pr6 DB",15,0
+	button "再スリープ",*Button2	
+	
+	//メインloop//////////////////////////////////////////////////////
+*main_01
+	repeat
+	
+	//時刻取得
+	Year    = ""+gettime(0)+""              ; 西暦年(4桁:yyyy)                
+	Month   = strf("%02d", gettime(1))      ; 月    (2桁:MM)                
+	//Week    = Weeks(gettime(2))             ; 曜日  (文字列)                
+	Day     = strf("%02d", gettime(3))      ; 日    (2桁:dd) 
+	Hour    = strf("%02d", gettime(4))      ; 時間  (2桁:hh)
+	Minute  = strf("%02d", gettime(5))      ; 分    (2桁:mm)
+	Second  = strf("%02d", gettime(6))      ; 秒    (2桁:ss)
+	MSecond = strf("%03d", gettime(7))      ; ミリ秒(3桁:xxx)
+
+;	変数 Date/Time にまとめる
+	Date=""+Year+"/"+Month+"/"+Day+""
+	Time = ""+Hour + ":" + Minute + ":" + Second + "." + MSecond+""
+	
+	redraw 0
+	
+	//時刻表示
+	color 195,205,255
+	boxf 515,15,670,52
+	
+	pos 520,22
+	color 0,0,0
+	font "FOT-UD角ゴ_ラージ Pr6 DB",20,0
+	mes time
+	
+	pos 520,10
+	color 70,70,70
+	font "FOT-UD角ゴ_ラージ Pr6 DB",14,0
+	mes date
+	
+	//ループ処理
+	redraw 1
+	await 124//軽量化させるのはこれ
+
+	loop
+	
+	//メインloop終わり////////////////////////////////////////////////
+	
+	
+*Button1
+	//スリープ実行
+	yyyy=strmid(jikoku_01, 0, 4)
+	mm=strmid(jikoku_01, 5, 2)
+	dd=strmid(jikoku_01, 8, 2)
+	hh=strmid(jikoku_01, 11, 2)
+	min=strmid(jikoku_01, 14, 2)
+	ss=strmid(jikoku_01, 17, 2)
+	
+	hh2=strmid(jikoku_02, 0, 2)
+	min2=strmid(jikoku_02, 3, 2)
+	ss2=strmid(jikoku_02, 6, 2)
+
+	yyyy=int(yyyy)
+	mm=int(mm)
+	dd=int(dd)
+	hh=int(hh)
+	min=int(min)
+	ss=int(ss)
+	
+	hh2=int(hh2)
+	min2=int(min2)
+	ss2=int(ss2)
+	
+	//不正時間の処理
+	if (yyyy<=2018|yyyy>=2099):goto *Button_11
+	if (mm<=0|mm>=13):goto *Button_11
+	if (dd<=0|dd>=32):goto *Button_11
+	if (hh<=-1|hh>=24):goto *Button_11
+	if (min<=-1|min>=60):goto *Button_11
+	if (ss<=-1|ss>=60):goto *Button_11
+	
+	if (hh2<=-1|hh2>=24):goto *Button_11
+	if (min2<=-1|min2>=60):goto *Button_11
+	if (ss2<=-1|ss2>=60):goto *Button_11
+	
+	//時刻確認
+	dialog ""+yyyy+"年"+mm+"月"+dd+"日　"+hh+"時"+min+"分"+ss+"秒に復帰\n"+hh2+"時間"+min2+"分"+ss2+"秒で再スリープ", 2, "復帰時刻"
+	if stat=6:goto *Button1_2
+	if stat=7:goto *main_01
+	
+	stop
+	
+*Button1_2
+	//スリープ実行（ダイアログ確認後）
+
+	// 一度は権限昇格させる
+	SetPrivileges
+	
+	// 復帰時刻を指定
+	// 現在時刻より前の時刻ですと復帰しませんので注意！
+	SetWaitTimer yyyy, mm, dd, hh, min, ss
+	
+	// スタンバイしてみる
+	; 第1引数のパラメータ
+	; 0 = ログオフ
+	; 1 = シャットダウン
+	; 2 = 再起動
+	; 3 = 電源を切る
+	; 4 = 休止状態
+	; 5 = スタンバイ
+	; 6 = 休止状態(自動復帰しない)
+	; 7 = スタンバイ(自動復帰しない)
+	; 第2引数は強制するかどうか？
+	; 1 を指定すると強制モード、0 だと強制しない
+	SetSystemPower 5, 1
+	
+	// SetSystemPower を実行後↓処理してください
+	SetWaitForSingleObject
+	
+	// タイマーのクリア(正常に処理された場合は必要なし)
+	ClearTimer
+	
+	wait 1
+
+*Button2	
+	if hukki=0{
+	
+	hukki=1
+		
+	wait_s=(hh2*3600)+(min2*60)+ss2
+	wait_ms=wait_s*100
+	
+	Hour    = strf("%02d", gettime(4))      ; 時間  (2桁:hh)
+	Minute  = strf("%02d", gettime(5))      ; 分    (2桁:mm)
+	Second  = strf("%02d", gettime(6))      ; 秒    (2桁:ss)
+	MSecond = strf("%03d", gettime(7))      ; ミリ秒(3桁:xxx)
+	
+	Time = ""+Hour + ":" + Minute + ":" + Second + "." + MSecond+""
+	title "◎"+time+"から"+hh2+"時間"+min2+"分"+ss2+"秒後に再スリープ"
+	
+	wait wait_ms
+	
+	SetSystemPower 7, 1
+	
+	}
+
+	stop
+
+	
+*Button_11
+	//不正な時間処理
+	dialog "不正な時間",0
+	if stat=1:goto *main_01
+	stop
+	
+	
+	

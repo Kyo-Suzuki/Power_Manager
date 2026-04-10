@@ -1,0 +1,149 @@
+import ctypes
+from ctypes import wintypes
+import os
+import subprocess
+
+# Windows DLLs
+kernel32 = ctypes.windll.kernel32
+user32 = ctypes.windll.user32
+powrprof = ctypes.windll.PowrProf
+
+# 定数
+# SetThreadExecutionState
+ES_CONTINUOUS = 0x80000000
+ES_SYSTEM_REQUIRED = 0x00000001
+ES_DISPLAY_REQUIRED = 0x00000002
+
+# SuspendState
+# 第1引数: bHibernate (Trueで休止, Falseでスタンバイ)
+# 第2引数: bForce
+# 第3引数: bWakeupEventsDisabled
+
+# CreateWaitableTimer flags
+CREATE_WAITABLE_TIMER_MANUAL_RESET = 0x00000001
+
+# API定義の準備
+CreateWaitableTimer = kernel32.CreateWaitableTimerW
+CreateWaitableTimer.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+CreateWaitableTimer.restype = wintypes.HANDLE
+
+SetWaitableTimer = kernel32.SetWaitableTimer
+SetWaitableTimer.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.LARGE_INTEGER), wintypes.LONG, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL]
+SetWaitableTimer.restype = wintypes.BOOL
+
+CancelWaitableTimer = kernel32.CancelWaitableTimer
+CancelWaitableTimer.argtypes = [wintypes.HANDLE]
+CancelWaitableTimer.restype = wintypes.BOOL
+
+CloseHandle = kernel32.CloseHandle
+CloseHandle.argtypes = [wintypes.HANDLE]
+CloseHandle.restype = wintypes.BOOL
+
+WaitForSingleObject = kernel32.WaitForSingleObject
+WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+WaitForSingleObject.restype = wintypes.DWORD
+
+INFINITE = 0xFFFFFFFF
+
+
+class PowerAPI:
+    def __init__(self):
+        self.wake_timer_handle = None
+        self._prevent_sleep_active = False
+
+    def shutdown(self, force=False):
+        f_flag = "/f" if force else ""
+        subprocess.Popen(f"shutdown /s {f_flag} /t 0", shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def restart(self, force=False):
+        f_flag = "/f" if force else ""
+        subprocess.Popen(f"shutdown /r {f_flag} /t 0", shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def sleep(self):
+        # 0: Standby, 0: NO force, 0: NO wake disabled
+        powrprof.SetSuspendState(0, 0, 0)
+
+    def hibernate(self):
+        # 1: Hibernate, 0: NO force, 0: NO wake disabled
+        powrprof.SetSuspendState(1, 0, 0)
+
+    def set_prevent_sleep(self, enable: bool):
+        if enable:
+            # スリープとディスプレイオフを防止
+            kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
+            self._prevent_sleep_active = True
+        else:
+            # 元に戻す
+            kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+            self._prevent_sleep_active = False
+
+    @property
+    def is_prevent_sleep_active(self):
+        return self._prevent_sleep_active
+
+    def set_wake_timer(self, seconds_from_now: int):
+        """指定秒数後に復帰するタイマーをセットする"""
+        if self.wake_timer_handle:
+            CancelWaitableTimer(self.wake_timer_handle)
+            CloseHandle(self.wake_timer_handle)
+            self.wake_timer_handle = None
+
+        self.wake_timer_handle = CreateWaitableTimer(None, True, "PowerManagerWakeTimer")
+        if not self.wake_timer_handle:
+            return False
+
+        # 100-nanosecond intervals (負の値は現在からの相対時間)
+        due_time = wintypes.LARGE_INTEGER()
+        due_time.value = int(-seconds_from_now * 10000000)
+
+        # fResume = True (OSを復帰させる)
+        success = SetWaitableTimer(self.wake_timer_handle, ctypes.byref(due_time), 0, None, None, True)
+        return bool(success)
+        
+    def wait_for_timer(self):
+        """タイマーが発火するまでブロックする（別スレッドで呼ぶこと）"""
+        if self.wake_timer_handle:
+            WaitForSingleObject(self.wake_timer_handle, INFINITE)
+            return True
+        return False
+
+    def clear_wake_timer(self):
+        if self.wake_timer_handle:
+            CancelWaitableTimer(self.wake_timer_handle)
+            CloseHandle(self.wake_timer_handle)
+            self.wake_timer_handle = None
+
+    def get_running_apps(self):
+        """シャットダウンを阻害しそうな表示中ウィンドウ（アプリ）を取得する"""
+        apps = []
+        
+        # コールバック関数
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        
+        def enum_windows_proc(hwnd, lParam):
+            if user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length > 0:
+                    buff = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, buff, length + 1)
+                    title = buff.value
+                    
+                    # 不要なウィンドウや見えないウィンドウ等のフィルタリング
+                    # (簡易的なフィルタ。実際にはGWL_STYLE等もチェックした方が確実)
+                    if title not in ("Program Manager", "Settings", "設定") and len(title.strip()) > 0:
+                        ExStyle = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE = -20
+                        WS_EX_TOOLWINDOW = 0x00000080
+                        # ToolWindow属性を持たないもの=タスクバーに出るような主要アプリ
+                        if not (ExStyle & WS_EX_TOOLWINDOW):
+                            apps.append({"hwnd": hwnd, "title": title})
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(enum_windows_proc), 0)
+        return apps
+
+    def close_app(self, hwnd):
+        """指定のウィンドウにWM_CLOSEを送る"""
+        WM_CLOSE = 0x0010
+        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+
+power_api = PowerAPI()
