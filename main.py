@@ -388,11 +388,10 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.quick_panel = QuickActionPanel()
         self.quick_panel.action_triggered.connect(self.on_quick_action)
         
-        # 初回起動のラグ対策 (ウォームアップ)
-        self.quick_panel.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.quick_panel.setGeometry(-1000, -1000, 1, 1)
-        self.quick_panel.show()
-        QTimer.singleShot(100, self.quick_panel.hide)
+        # 初回表示の高速化（ウォームアップ）:
+        # 一度内部で画像としてレンダリングさせることで、フォントやスタイルの計算を事前に終わらせます
+        # 画面には出さないため、「勝手に閉じる」などのバグは起きません
+        self.quick_panel.grab()
         
         self.wake_thread = None
         self.auto_block_on_wake = False
