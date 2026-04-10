@@ -542,19 +542,19 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.update_tray_icon()
 
     def execute_power_action(self, action_id, check_apps=True):
-        # ブロック警告・アプリチェックは「シャットダウン(1)」と「再起動(3)」のみ行う
-        if power_api.is_prevent_sleep_active and action_id in (1, 3):
+        # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
+        if power_api.is_prevent_sleep_active and action_id in (1, 2, 3, 4):
             from PySide6.QtWidgets import QMessageBox
             msgBox = QMessageBox()
-            msgBox.setIcon(QMessageBox.Warning)
-            msgBox.setWindowTitle("警告")
-            msgBox.setText("現在スリープブロック機能が有効です。\n本当に実行しますか？")
-            msgBox.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-            msgBox.setDefaultButton(QMessageBox.No)
+            msgBox.setIcon(QMessageBox.Critical)
+            msgBox.setWindowTitle("操作拒否")
+            msgBox.setText("スリープ抑止（ブロック）機能が有効です。\n操作を実行するには、まずブロックを解除してください。")
+            msgBox.setStandardButtons(QMessageBox.Ok)
             msgBox.setWindowFlags(msgBox.windowFlags() | Qt.WindowStaysOnTopHint)
-            if msgBox.exec() != QMessageBox.Yes:
-                return
+            msgBox.exec()
+            return
 
+        # アプリチェックは「シャットダウン(1)」と「再起動(3)」のみ行う
         if check_apps and action_id in (1, 3):
             apps = power_api.get_running_apps()
             if apps:
