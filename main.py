@@ -352,9 +352,13 @@ class SettingsDialog(QDialog):
         l_wake.addWidget(self.chk_auto_block)
 
         h_wake_btns = QHBoxLayout()
-        self.btn_set_wake = QPushButton("復帰タイマーをセット")
-        self.btn_set_wake.clicked.connect(self.set_wake_timer)
+        self.btn_set_wake = QPushButton("セットしてスリープ")
+        self.btn_set_wake.clicked.connect(lambda: self.set_wake_timer(2))
         h_wake_btns.addWidget(self.btn_set_wake)
+        
+        self.btn_set_wake_hib = QPushButton("セットして休止")
+        self.btn_set_wake_hib.clicked.connect(lambda: self.set_wake_timer(4))
+        h_wake_btns.addWidget(self.btn_set_wake_hib)
         l_wake.addLayout(h_wake_btns)
         
         self.lbl_wake_status = QLabel("前回の復帰結果: なし")
@@ -443,10 +447,12 @@ class SettingsDialog(QDialog):
         dlg = SilentAlert("解除", "予約を解除しました。", self)
         dlg.exec()
 
-    def set_wake_timer(self):
+    def set_wake_timer(self, action_id):
         dt = self.wake_datetime.dateTime()
         now = QDateTime.currentDateTime()
         secs = now.secsTo(dt)
+        
+        target_name = "スリープ" if action_id == 2 else "休止状態"
         
         if secs > 0:
             hours = secs // 3600
@@ -465,15 +471,13 @@ class SettingsDialog(QDialog):
             time_display = f"{date_pref} {dt.toString('HH:mm:ss')}"
             time_rel = f"{hours}時間{mins}分後" if hours > 0 else f"{mins}分後"
             
-            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に復帰予約をし、\nシステムをスリープさせます。\n\nよろしいですか？"
+            confirm_msg = f"今から 【{time_rel}】\n({time_display}) に復帰予約をし、\nシステムを【{target_name}】させます。\n\nよろしいですか？"
             
             dlg = SilentAlert("復帰予約の確認", confirm_msg, self, show_cancel=True)
             if dlg.exec() == QDialog.Accepted:
                 # 再計算
                 final_secs = QDateTime.currentDateTime().secsTo(dt)
                 if final_secs <= 0:
-                    # すでに過去の時刻になっている場合はエラーにするか即時実行するか
-                    # 復帰タイマーの場合は過去の時刻をセットできないため、エラーとする
                     dlg_err = SilentAlert("エラー", "設定時刻を過ぎています。再度設定し直してください。", self, is_warning=True)
                     dlg_err.exec()
                     return
@@ -484,8 +488,8 @@ class SettingsDialog(QDialog):
                     self.app_core.update_tray_icon()
                     self.app_core.save_config()
                     self.sync_with_core()
-                    # 復帰タイマーセットと同時にスリープを実行
-                    self.app_core.execute_power_action(2, check_apps=False)
+                    # 指定されたアクション（スリープ or 休止）を実行
+                    self.app_core.execute_power_action(action_id, check_apps=False)
                 else:
                     dlg_err = SilentAlert("エラー", "タイマーのセットに失敗しました。", self, is_warning=True)
                     dlg_err.exec()
