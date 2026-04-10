@@ -166,8 +166,27 @@ class QuickActionPanel(QWidget):
         super().focusOutEvent(event)
 
     def show_at_cursor(self):
-        pos = QCursor.pos()
-        self.move(pos.x() - 100, pos.y() - 200)
+        # 表示前にサイズを計算
+        self.adjustSize()
+        cursor_pos = QCursor.pos()
+        
+        # カーソル位置の少し上に、真ん中が来るようにX座標を計算
+        new_x = cursor_pos.x() - (self.width() // 2)
+        new_y = cursor_pos.y() - self.height() - 15  # カーソルより15px上
+        
+        # 画面の端からはみ出ないように補正
+        from PySide6.QtGui import QGuiApplication
+        screen = QGuiApplication.screenAt(cursor_pos)
+        if screen:
+            avail_rect = screen.availableGeometry()
+            if new_x + self.width() > avail_rect.right():
+                new_x = avail_rect.right() - self.width() - 5
+            if new_x < avail_rect.left():
+                new_x = avail_rect.left() + 5
+            if new_y < avail_rect.top(): # 上すぎる場合は下に出す
+                new_y = cursor_pos.y() + 15
+
+        self.move(new_x, new_y)
         self.show()
         self.activateWindow()
 
@@ -453,8 +472,8 @@ class TrayApplication(QAbstractNativeEventFilter):
             # 予定時刻との差分（秒）を計算
             diff_secs = now.secsTo(self.wake_target_time)
             
-            # 手動かタイマーかの判定（予定より1分以上早く起きたら手動復帰とみなす）
-            if diff_secs > 60:
+            # 手動かタイマーかの判定（予定時刻より前 [diff_secs > 0] に起きたら手動復帰とみなす）
+            if diff_secs > 0:
                 self.last_wake_result = f"手動で復帰 ({now.toString('HH:mm:ss')})"
             else:
                 self.last_wake_result = f"タイマーで復帰成功 ({now.toString('HH:mm:ss')})"
