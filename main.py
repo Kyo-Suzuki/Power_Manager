@@ -157,110 +157,146 @@ class QuickActionPanel(QWidget):
 
     def __init__(self):
         super().__init__()
-        # Qt.Popupをつけることで枠外クリック時などに自動で閉じる効果を強化
         self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
+        
+        self.current_action_id = None
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         
-        # 背景パネル
+        # スタックウィジェットで画面を切り替える
+        from PySide6.QtWidgets import QStackedWidget
+        self.stack = QStackedWidget()
+        
+        # --- ページ1: メニュー選択 ---
+        self.menu_page = QWidget()
+        m_layout = QVBoxLayout(self.menu_page)
+        m_layout.setContentsMargins(0,0,0,0)
+        
         container = QWidget()
         container.setStyleSheet("""
-            QWidget {
-                background-color: rgba(255, 255, 255, 245);
-                border-radius: 10px;
-                border: 1px solid #cccccc;
-            }
+            QWidget { background-color: rgba(255, 255, 255, 245); border-radius: 10px; border: 1px solid #cccccc; }
         """)
         c_layout = QVBoxLayout(container)
         c_layout.setSpacing(6)
         
-        lbl = QLabel("クイックアクション (キーボード入力可)")
+        lbl = QLabel("クイックアクション (数字キー起動)")
         lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding-bottom: 5px;")
         c_layout.addWidget(lbl)
         
-        def add_btn(text, action_id, bg_color):
+        def add_menu_btn(text, action_id, bg_color):
             btn = QPushButton(text)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {bg_color};
-                    color: white;
-                    border: none;
-                    padding: 10px;
-                    border-radius: 5px;
-                    font-size: 14px;
-                    text-align: left;
-                    font-weight: bold;
-                }}
-                QPushButton:hover {{
-                    background-color: transparent;
-                    color: {bg_color};
-                    border: 2px solid {bg_color};
-                    padding: 8px; /* border分の調整 */
-                }}
+                QPushButton {{ background-color: {bg_color}; color: white; border: none; padding: 10px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
+                QPushButton:hover {{ background-color: transparent; color: {bg_color}; border: 2px solid {bg_color}; padding: 8px; }}
             """)
-            btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
+            btn.clicked.connect(lambda: self.prepare_action(action_id, text))
             c_layout.addWidget(btn)
-            return btn
 
-        # 各アクションを色分けしてボタン化
-        add_btn(" [1] シャットダウン", 1, "#e74c3c") # 赤系
-        add_btn(" [2] スリープ", 2, "#3498db")      # 青系
-        add_btn(" [3] 再起動", 3, "#27ae60")        # 緑系
-        add_btn(" [4] 休止状態", 4, "#95a5a6")      # 灰系
+        add_menu_btn(" [1] シャットダウン", 1, "#e74c3c")
+        add_menu_btn(" [2] スリープ", 2, "#3498db")
+        add_menu_btn(" [3] 再起動", 3, "#27ae60")
+        add_menu_btn(" [4] 休止状態", 4, "#95a5a6")
         c_layout.addSpacing(5)
-        add_btn(" [5] 詳細設定・タイマー", 5, "#9b59b6") # 紫系
+        add_menu_btn(" [5] 詳細設定・タイマー", 5, "#9b59b6")
         
-        layout.addWidget(container)
+        m_layout.addWidget(container)
+        self.stack.addWidget(self.menu_page)
         
-    def on_btn_clicked(self, action_id):
-        self.action_triggered.emit(action_id)
-        self.hide()
+        # --- ページ2: 確定確認 ---
+        self.confirm_page = QWidget()
+        conf_layout = QVBoxLayout(self.confirm_page)
+        conf_layout.setContentsMargins(0,0,0,0)
+        
+        conf_container = QWidget()
+        conf_container.setStyleSheet("QWidget { background-color: white; border-radius: 10px; border: 2px solid #555; }")
+        cc_layout = QVBoxLayout(conf_container)
+        cc_layout.setContentsMargins(15, 15, 15, 15)
+        
+        self.lbl_confirm_msg = QLabel("")
+        self.lbl_confirm_msg.setWordWrap(True)
+        self.lbl_confirm_msg.setStyleSheet("color: #222; font-size: 15px; font-weight: bold; border: none;")
+        cc_layout.addWidget(self.lbl_confirm_msg)
+        
+        cc_layout.addSpacing(10)
+        
+        self.btn_confirm = QPushButton("確定 (Enter)")
+        self.btn_confirm.setCursor(Qt.PointingHandCursor)
+        self.btn_confirm.setStyleSheet("""
+            QPushButton { background-color: #2c3e50; color: white; border: none; padding: 12px; border-radius: 5px; font-size: 16px; font-weight: bold; }
+            QPushButton:hover { background-color: #34495e; }
+        """)
+        self.btn_confirm.clicked.connect(self.commit_action)
+        cc_layout.addWidget(self.btn_confirm)
+        
+        self.btn_back = QPushButton("戻る (Esc)")
+        self.btn_back.setStyleSheet("QPushButton { background-color: #eee; border: 1px solid #ccc; padding: 5px; border-radius: 3px; }")
+        self.btn_back.clicked.connect(self.back_to_menu)
+        cc_layout.addWidget(self.btn_back)
+        
+        conf_layout.addWidget(conf_container)
+        self.stack.addWidget(self.confirm_page)
+        
+        layout.addWidget(self.stack)
+
+    def prepare_action(self, action_id, text):
+        if action_id == 5: # 設定画面は確認なしで開く
+            self.action_triggered.emit(5)
+            self.hide()
+            return
+            
+        self.current_action_id = action_id
+        clean_text = text.split("] ")[-1]
+        self.lbl_confirm_msg.setText(f"「{clean_text}」を実行します。\n確定するにはEnterまたは確定ボタンを押してください。")
+        self.stack.setCurrentIndex(1)
+        self.adjustSize()
+
+    def commit_action(self):
+        if self.current_action_id:
+            self.action_triggered.emit(self.current_action_id)
+            self.hide()
+
+    def back_to_menu(self):
+        self.current_action_id = None
+        self.stack.setCurrentIndex(0)
+        self.adjustSize()
 
     def keyPressEvent(self, event):
         key = event.key()
-        if key == Qt.Key_1:
-            self.on_btn_clicked(1)
-        elif key == Qt.Key_2:
-            self.on_btn_clicked(2)
-        elif key == Qt.Key_3:
-            self.on_btn_clicked(3)
-        elif key == Qt.Key_4:
-            self.on_btn_clicked(4)
-        elif key == Qt.Key_5 or key == Qt.Key_S:
-            self.on_btn_clicked(5)
-        elif key == Qt.Key_Escape:
-            self.hide()
-        else:
-            super().keyPressEvent(event)
-
+        if self.stack.currentIndex() == 0:
+            if key == Qt.Key_1: self.prepare_action(1, "シャットダウン")
+            elif key == Qt.Key_2: self.prepare_action(2, "スリープ")
+            elif key == Qt.Key_3: self.prepare_action(3, "再起動")
+            elif key == Qt.Key_4: self.prepare_action(4, "休止状態")
+            elif key == Qt.Key_5: self.prepare_action(5, "詳細設定")
+            elif key == Qt.Key_Escape: self.hide()
+        else: # 確定画面
+            if key == Qt.Key_Return or key == Qt.Key_Enter:
+                self.commit_action()
+            elif key == Qt.Key_Escape:
+                self.back_to_menu()
+        
     def focusOutEvent(self, event):
-        """フォーカスが外れたら自動で閉じる"""
         self.hide()
         super().focusOutEvent(event)
 
     def show_at_cursor(self):
-        # 表示前にサイズを計算
+        self.current_action_id = None
+        self.stack.setCurrentIndex(0)
         self.adjustSize()
         cursor_pos = QCursor.pos()
-        
-        # カーソル位置の少し上に、真ん中が来るようにX座標を計算
         new_x = cursor_pos.x() - (self.width() // 2)
-        new_y = cursor_pos.y() - self.height() - 15  # カーソルより15px上
+        new_y = cursor_pos.y() - self.height() - 15
         
-        # 画面の端からはみ出ないように補正
         from PySide6.QtGui import QGuiApplication
         screen = QGuiApplication.screenAt(cursor_pos)
         if screen:
             avail_rect = screen.availableGeometry()
-            if new_x + self.width() > avail_rect.right():
-                new_x = avail_rect.right() - self.width() - 5
-            if new_x < avail_rect.left():
-                new_x = avail_rect.left() + 5
-            if new_y < avail_rect.top(): # 上すぎる場合は下に出す
-                new_y = cursor_pos.y() + 15
+            if new_x + self.width() > avail_rect.right(): new_x = avail_rect.right() - self.width() - 5
+            if new_x < avail_rect.left(): new_x = avail_rect.left() + 5
+            if new_y < avail_rect.top(): new_y = cursor_pos.y() + 15
 
         self.move(new_x, new_y)
         self.show()
