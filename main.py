@@ -322,6 +322,8 @@ class SettingsDialog(QDialog):
         self.cmb_action.addItem("スリープ", 2)
         self.cmb_action.addItem("再起動", 3)
         self.cmb_action.addItem("休止状態", 4)
+        self.cmb_action.addItem("スリープブロック有効", 6)
+        self.cmb_action.addItem("スリープブロック解除", 7)
         h_res_act.addWidget(self.cmb_action)
         l_reserve.addLayout(h_res_act)
         
@@ -631,6 +633,11 @@ class TrayApplication(QAbstractNativeEventFilter):
         power_api.set_prevent_sleep(checked)
         self.update_tray_icon()
         self.save_config()
+        # 設定ダイアログが開いていればチェック状態を同期
+        if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
+            self.settings_dlg.chk_block.blockSignals(True)
+            self.settings_dlg.chk_block.setChecked(checked)
+            self.settings_dlg.chk_block.blockSignals(False)
 
     def on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.Trigger: # 左クリック
@@ -663,9 +670,15 @@ class TrayApplication(QAbstractNativeEventFilter):
         
     def on_reserve_timeout(self):
         if self.reserved_action > 0:
-            act = self.reserved_action
+            act_idx = self.reserved_action
             self.cancel_reserve_action()
-            self.execute_power_action(act, check_apps=True)
+            
+            # コンボボックスのインデックス(0-5)を実行用IDに変換
+            # 0:Shutdown(1), 1:Sleep(2), 2:Restart(3), 3:Hibernate(4), 4:BlockOn(6), 5:BlockOff(7)
+            id_map = {1:1, 2:2, 3:3, 4:4, 5:6, 6:7}
+            action_id = id_map.get(act_idx)
+            if action_id:
+                self.execute_power_action(action_id, check_apps=True)
 
     def execute_power_action(self, action_id, check_apps=True):
         # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
@@ -692,6 +705,10 @@ class TrayApplication(QAbstractNativeEventFilter):
             power_api.restart()
         elif action_id == 4:
             power_api.hibernate()
+        elif action_id == 6:
+            self.toggle_block(True)
+        elif action_id == 7:
+            self.toggle_block(False)
 
     def quit_app(self):
         power_api.set_prevent_sleep(False)
