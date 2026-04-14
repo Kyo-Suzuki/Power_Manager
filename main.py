@@ -156,7 +156,7 @@ class QuickActionPanel(QWidget):
         
         self.container = QWidget()
         self.container.setStyleSheet("""
-            QWidget { background-color: rgba(255, 255, 255, 245); border-radius: 5px; border: 1px solid #cccccc; }
+            QWidget { background-color: rgba(255, 255, 255, 230); border-radius: 5px; border: 1px solid #cccccc; }
         """)
         c_layout = QVBoxLayout(self.container)
         c_layout.setSpacing(6)
@@ -204,15 +204,25 @@ class QuickActionPanel(QWidget):
             
             btn.num_lbl = QLabel(str(action_id))
             btn.num_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
-            btn.num_lbl.setAlignment(Qt.AlignRight | Qt.AlignBottom)
+            btn.num_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            btn.num_lbl.setStyleSheet("padding: 2px;")
             
-            # 背景数字を一番下（先に追加）に配置し、ボタン全体を覆うようにする
-            layout.addWidget(btn.num_lbl, 0, 0, 2, 1)
-            layout.addWidget(btn.icon_lbl, 0, 0, 1, 1, Qt.AlignCenter)
-            layout.addWidget(btn.text_lbl, 1, 0, 1, 1, Qt.AlignHCenter | Qt.AlignBottom)
+            # 数字はボタン全体の背面レイヤーとして絶対座標で配置（5px上にオフセット）
+            btn.num_lbl.setParent(btn)
+            btn.num_lbl.setGeometry(0, -5, 60, 60) # 上に少しずらす
+            btn.num_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            btn.num_lbl.lower() # 確実に背面に回す
             
-            layout.setRowStretch(0, 1) # アイコン領域を最大化
-            layout.setRowStretch(1, 0) # テキスト領域は文字の高さのみ
+            # メインの表示（アイコンとテキスト）を配置
+            # アイコンは上揃え(AlignTop)にして、さらに少しマージンを設けて10px程度上に配置
+            layout.addWidget(btn.icon_lbl, 0, 0, 1, 1, Qt.AlignHCenter | Qt.AlignTop)
+            layout.addWidget(btn.text_lbl, 0, 0, 1, 1, Qt.AlignHCenter | Qt.AlignBottom)
+            
+            # アイコン個別のマージン（上を少し空けて位置を調整）
+            btn.icon_lbl.setStyleSheet("border: none; background: transparent; padding-top: 8px;")
+            
+            # 下のマージンを2にして文字を少し浮かせる
+            layout.setContentsMargins(0, 0, 0, 2) 
             
             self.set_btn_style(btn, bg_color, False)
             btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
@@ -292,16 +302,16 @@ class QuickActionPanel(QWidget):
                 btn.icon_lbl.setPixmap(temp_pixmap.scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
             if is_highlighted:
-                shadow_color = self.get_rgba(bg_color, 40)
+                shadow_color = self.get_rgba(bg_color, 100) # 薄く
                 btn.setStyleSheet(f"QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent;")
+                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent; padding-top: 8px;")
                 btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 12px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 24px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
             else:
                 btn.setStyleSheet(f"QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent;")
+                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent; padding-top: 8px;")
                 btn.text_lbl.setStyleSheet(f"color: white; font-size: 12px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 100); font-size: 24px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
         except Exception:
             import traceback
             traceback.print_exc()
