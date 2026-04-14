@@ -259,7 +259,7 @@ class QuickActionPanel(QWidget):
 
         # ブロックボタン自体のテキスト
         status_text = "解除" if is_active else "有効"
-        self.btn_toggle_block.text_lbl.setText(f"ブロック\n({status_text})")
+        self.btn_toggle_block.text_lbl.setText(f"ブロック")
 
     def get_rgba(self, hex_color, alpha):
         h = hex_color.lstrip('#')
@@ -837,9 +837,20 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.execute_power_action(action_id)
 
     def show_settings(self):
+        # 多重起動防止：すでに表示中なら前面へ（新規作成しない）
+        if hasattr(self, 'settings_dlg') and self.settings_dlg is not None:
+            try:
+                if self.settings_dlg.isVisible():
+                    self.settings_dlg.raise_()
+                    self.settings_dlg.activateWindow()
+                    return
+            except Exception:
+                pass # すでに破棄されている場合などは新規作成へ
+        
         self.settings_dlg = SettingsDialog(self)
         self.settings_dlg.show()
         self.settings_dlg.raise_()
+        self.settings_dlg.activateWindow()
 
     def reserve_action(self, action_idx, msecs, target_dt):
         self.reserved_action = action_idx
