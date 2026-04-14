@@ -19,6 +19,7 @@ def build():
         "--uac-admin",         # 管理者権限を要求する
         "--clean",             # ビルド前にキャッシュをクリア
         f"--add-data={ICON_FOLDER}{os.pathsep}{ICON_FOLDER}", # アイコンフォルダを同梱
+        "--icon=icon/app_icon.ico", # アプリアイコンを設定
     ]
 
     # ビルド実行

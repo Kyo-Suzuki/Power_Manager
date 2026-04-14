@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 from power_api import power_api
 
 # 基本設定
-APP_VERSION = "0.1.0"
+APP_VERSION = "1.0.0"
 
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
