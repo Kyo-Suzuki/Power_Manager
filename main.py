@@ -23,11 +23,12 @@ class NativeEventFilter(QObject):
         # アプリケーションにインストールされるようにする
 
 class AppCheckDialog(QDialog):
-    def __init__(self, apps, parent=None):
+    def __init__(self, apps, action_name="実行", parent=None):
         super().__init__(parent)
         self.setWindowTitle("起動中のアプリ警告")
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
         self.apps = apps
+        self.action_name = action_name
         
         layout = QVBoxLayout(self)
         
@@ -54,7 +55,7 @@ class AppCheckDialog(QDialog):
         self.btn_close_all = QPushButton("リストのアプリを閉じる")
         self.btn_close_all.clicked.connect(self.perform_close_apps)
         
-        self.btn_continue = QPushButton("続行")
+        self.btn_continue = QPushButton(self.action_name)
         self.btn_continue.clicked.connect(self.accept_continue)
         
         self.btn_cancel = QPushButton("キャンセル")
@@ -182,14 +183,23 @@ class QuickActionPanel(QWidget):
             layout.setContentsMargins(4, 4, 4, 4)
             layout.setSpacing(0)
             
-            btn.icon_lbl = QLabel(icon_char)
+            btn.icon_lbl = QLabel()
             btn.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
             btn.icon_lbl.setAlignment(Qt.AlignCenter)
             
+            # アイコン画像の読み込み (icon/icon_260414_XX.png)
+            import os
+            icon_filename = f"icon_260414_{action_id:02}.png"
+            icon_path = os.path.join(os.path.dirname(__file__), "icon", icon_filename)
+            if os.path.exists(icon_path):
+                btn.original_pixmap = QPixmap(icon_path)
+            else:
+                btn.original_pixmap = None
+
             btn.original_text = text
             btn.text_lbl = QLabel(text)
             btn.text_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
-            btn.text_lbl.setAlignment(Qt.AlignCenter)
+            btn.text_lbl.setAlignment(Qt.AlignHCenter | Qt.AlignBottom) # 下揃え
             btn.text_lbl.setWordWrap(True)
             
             btn.num_lbl = QLabel(str(action_id))
@@ -197,13 +207,12 @@ class QuickActionPanel(QWidget):
             btn.num_lbl.setAlignment(Qt.AlignRight | Qt.AlignBottom)
             
             # 背景数字を一番下（先に追加）に配置し、ボタン全体を覆うようにする
-            layout.addWidget(btn.num_lbl, 0, 0, 3, 1)
+            layout.addWidget(btn.num_lbl, 0, 0, 2, 1)
             layout.addWidget(btn.icon_lbl, 0, 0, 1, 1, Qt.AlignCenter)
-            layout.addWidget(btn.text_lbl, 1, 0, 1, 1, Qt.AlignCenter)
+            layout.addWidget(btn.text_lbl, 1, 0, 1, 1, Qt.AlignHCenter | Qt.AlignBottom)
             
-            layout.setRowStretch(0, 3)
-            layout.setRowStretch(1, 2)
-            layout.setRowStretch(2, 0)
+            layout.setRowStretch(0, 1) # アイコン領域を最大化
+            layout.setRowStretch(1, 0) # テキスト領域は文字の高さのみ
             
             self.set_btn_style(btn, bg_color, False)
             btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
@@ -213,13 +222,13 @@ class QuickActionPanel(QWidget):
             return btn
 
         # テンキーレイアウト (Row 0: 4,5,6 / Row 1: 1,2,3)
-        add_menu_btn("休止状態", 4, "#95a5a6", "●", 0, 0)
-        self.btn_toggle_block = add_menu_btn("ブロック", 5, "#e67e22", "●", 0, 1)
-        add_menu_btn("詳細設定", 6, "#9b59b6", "●", 0, 2)
+        add_menu_btn("休止状態", 4, "#95a5a6", None, 0, 0)
+        self.btn_toggle_block = add_menu_btn("ブロック", 5, "#e67e22", None, 0, 1)
+        add_menu_btn("詳細設定", 6, "#9b59b6", None, 0, 2)
         
-        add_menu_btn("ｼｬｯﾄﾀﾞｳﾝ", 1, "#e74c3c", "●", 1, 0)
-        add_menu_btn("再起動", 2, "#27ae60", "●", 1, 1)
-        add_menu_btn("スリープ", 3, "#3498db", "●", 1, 2)
+        add_menu_btn("ｼｬｯﾄﾀﾞｳﾝ", 1, "#e74c3c", None, 1, 0)
+        add_menu_btn("再起動", 2, "#27ae60", None, 1, 1)
+        add_menu_btn("スリープ", 3, "#3498db", None, 1, 2)
         
         layout.addWidget(self.container)
 
@@ -268,19 +277,34 @@ class QuickActionPanel(QWidget):
 
     def set_btn_style(self, btn, bg_color, is_highlighted):
         try:
+            # アイコンの画像がある場合の処理
+            if hasattr(btn, 'original_pixmap') and btn.original_pixmap:
+                from PySide6.QtGui import QPainter, QColor
+                # HIGHLIGHT時はアイコンを背景色に、通常時は白にする
+                target_col = QColor(bg_color) if is_highlighted else QColor("white")
+                
+                temp_pixmap = btn.original_pixmap.copy()
+                painter = QPainter(temp_pixmap)
+                # PySide6では QPainter 内の enum を使用する
+                painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+                painter.fillRect(temp_pixmap.rect(), target_col)
+                painter.end()
+                btn.icon_lbl.setPixmap(temp_pixmap.scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
             if is_highlighted:
                 shadow_color = self.get_rgba(bg_color, 40)
                 btn.setStyleSheet(f"QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent;")
                 btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 12px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
                 btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
             else:
                 btn.setStyleSheet(f"QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.icon_lbl.setStyleSheet(f"border: none; background: transparent;")
                 btn.text_lbl.setStyleSheet(f"color: white; font-size: 12px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
                 btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
         except Exception:
-            pass
+            import traceback
+            traceback.print_exc()
 
     def on_btn_clicked(self, action_id):
         if action_id in (5, 6):
@@ -873,7 +897,8 @@ class TrayApplication(QAbstractNativeEventFilter):
         if check_apps and action_id in (1, 2):
             apps = power_api.get_running_apps()
             if apps:
-                dlg = AppCheckDialog(apps)
+                action_name = "シャットダウン" if action_id == 1 else "再起動"
+                dlg = AppCheckDialog(apps, action_name=action_name)
                 dlg.exec()
                 if dlg.action == "cancel":
                     return
