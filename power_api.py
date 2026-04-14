@@ -214,4 +214,40 @@ class PowerAPI:
         # 物理的な×ボタンクリックをシミュレートし、正規の終了プロセスを促す
         user32.PostMessageW(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0)
 
+    def register_startup_task(self, exe_path):
+        """タスクスケジューラに管理者権限でログイン時実行するタスクを登録する"""
+        task_name = "PowerManagerAutoStart"
+        # /sc logon: ログオン時
+        # /tn: タスク名
+        # /tr: 実行ファイルパス
+        # /rl highest: 最上位の特権 (UAC回避)
+        # /f: 強制上書き
+        cmd = f'schtasks /create /tn "{task_name}" /tr "\'{exe_path}\'" /sc logon /rl highest /f'
+        try:
+            subprocess.run(cmd, shell=True, check=True, creationflags=0x08000000)
+            return True
+        except:
+            return False
+
+    def unregister_startup_task(self):
+        """登録したタスクを削除する"""
+        task_name = "PowerManagerAutoStart"
+        cmd = f'schtasks /delete /tn "{task_name}" /f'
+        try:
+            subprocess.run(cmd, shell=True, check=True, creationflags=0x08000000)
+            return True
+        except:
+            return False
+
+    def is_startup_task_registered(self):
+        """タスクが登録されているか確認する"""
+        task_name = "PowerManagerAutoStart"
+        cmd = f'schtasks /query /tn "{task_name}"'
+        try:
+            # shell=Trueで実行し、エラーが出なければ登録済みとみなす
+            subprocess.run(cmd, shell=True, check=True, capture_output=True, creationflags=0x08000000)
+            return True
+        except:
+            return False
+
 power_api = PowerAPI()

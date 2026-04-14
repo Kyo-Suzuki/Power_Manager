@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 from power_api import power_api
 
 # 基本設定
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
@@ -622,6 +622,16 @@ class SettingsDialog(QDialog):
         group_wake.setLayout(l_wake)
         layout.addWidget(group_wake)
         
+        # --- その他設定 (スタートアップ登録) ---
+        group_misc = QGroupBox("ログイン時に自動起動 (UAC回避)")
+        l_misc = QVBoxLayout()
+        self.auto_start_cb = QCheckBox("Windowsログオン時に管理者権限で自動実行する")
+        self.auto_start_cb.clicked.connect(self.toggle_auto_start)
+        l_misc.addWidget(self.auto_start_cb)
+        
+        group_misc.setLayout(l_misc)
+        layout.addWidget(group_misc)
+        
         self.sync_with_core()
 
     def sync_with_core(self):
@@ -638,6 +648,12 @@ class SettingsDialog(QDialog):
 
         # トグル状態の同期
         self.chk_block.setChecked(self.app_core.is_prevent_sleep_active())
+        
+        # 自動起動(スタートアップ)状態の同期
+        is_reg = power_api.is_startup_task_registered()
+        self.auto_start_cb.blockSignals(True)
+        self.auto_start_cb.setChecked(is_reg)
+        self.auto_start_cb.blockSignals(False)
         
         # 予約状態の同期
         if self.app_core.reserved_action > 0 and self.app_core.reserved_time:
@@ -664,6 +680,29 @@ class SettingsDialog(QDialog):
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
+
+    def toggle_auto_start(self):
+        enabled = self.auto_start_cb.isChecked()
+        if enabled:
+            # 現在実行中のパスを取得
+            if getattr(sys, 'frozen', False):
+                exe_path = sys.executable
+            else:
+                exe_path = os.path.abspath(sys.argv[0])
+            
+            success = power_api.register_startup_task(exe_path)
+            if not success:
+                from main import SilentAlert # クラス内で再参照
+                dlg = SilentAlert("登録失敗", "タスクスケジューラへの登録に失敗しました。", self, is_warning=True)
+                dlg.exec()
+                self.auto_start_cb.setChecked(False)
+            else:
+                dlg = SilentAlert("登録完了", "管理者権限での自動起動タスクを登録しました。\n次回ログオン時から自動で起動します。", self)
+                dlg.exec()
+        else:
+            power_api.unregister_startup_task()
+            dlg = SilentAlert("解除完了", "自動起動設定を解除しました。", self)
+            dlg.exec()
 
     def on_hotkey_changed(self, sequence):
         seq_str = sequence.toString(QKeySequence.PortableText)
