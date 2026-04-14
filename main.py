@@ -11,6 +11,9 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 
 from power_api import power_api
 
+# 基本設定
+APP_VERSION = "0.2.3"
+
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
 WM_POWERBROADCAST = 0x0218
@@ -454,8 +457,8 @@ class SettingsDialog(QDialog):
     def __init__(self, app_core, parent=None):
         super().__init__(parent)
         self.app_core = app_core
-        self.setWindowTitle("Power Manager - 統合設定")
-        self.resize(400, 400)
+        self.setWindowTitle(f"Power Manager v{APP_VERSION} - 統合設定")
+        self.resize(400, 450)
         self.setup_ui()
 
     def setup_ui(self):
@@ -767,6 +770,13 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.load_config()
 
         self.menu = QMenu()
+        
+        # バージョン情報（表示のみ）
+        self.act_version = QAction(f"Power Manager v{APP_VERSION}", self.menu)
+        self.act_version.setEnabled(False) # クリックできないようにする
+        self.menu.addAction(self.act_version)
+        self.menu.addSeparator()
+        
         self.act_quit = QAction("終了", self.menu)
         self.act_quit.triggered.connect(self.quit_app)
         self.menu.addAction(self.act_quit)
