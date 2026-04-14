@@ -162,7 +162,7 @@ class QuickActionPanel(QWidget):
         
         self.header_lbl = QLabel("ステータス読み込み中...")
         self.header_lbl.setTextFormat(Qt.RichText)
-        self.header_lbl.setStyleSheet(f"color: #333333; font-weight: bold; border: none; background: transparent; padding: 2px 5px; font-family: '{self.APP_FONT}'; font-size: 10px;")
+        self.header_lbl.setStyleSheet(f"color: #333333; font-weight: bold; border: none; background: transparent; padding: 2px 0px; font-family: '{self.APP_FONT}'; font-size: 11px;")
         c_layout.addWidget(self.header_lbl)
         
         self.buttons = {}
