@@ -804,7 +804,9 @@ class TrayApplication(QAbstractNativeEventFilter):
                     if msecs > 0:
                         self.reserved_action = r_act
                         self.reserved_time = dt
-                        self.reserve_timer.start(msecs)
+                        # 上限対策
+                        MAX_TIMER_MSECS = 86400000
+                        self.reserve_timer.start(int(min(msecs, MAX_TIMER_MSECS)))
                 
                 # 全て読み込んだ後にアイコンを最新状態に更新
                 self.update_tray_icon()
@@ -916,14 +918,14 @@ class TrayApplication(QAbstractNativeEventFilter):
             
         painter.setBrush(color)
         painter.setPen(Qt.NoPen)
-        # 丸をギリギリまで大きくする (余白を少し残してアンチエイリアスを綺麗に保つ)
+        # QRectを使用して整数座標で厳密に描画 (2, 2 から 60x60)
         painter.drawEllipse(2, 2, 60, 60)
         
         # 中央にアイコン(01)を合成する
         icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon", "icon_260414_01.png")
         if os.path.exists(icon_path):
             img = QPixmap(icon_path)
-            # ベース(64)に対して限界まで大きく(52x52)して中央に配置
+            # 52x52で中央(6, 6)に整数配置。SmoothTransformationでブレを防止
             scaled_img = img.scaled(52, 52, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             painter.drawPixmap(6, 6, scaled_img)
             
