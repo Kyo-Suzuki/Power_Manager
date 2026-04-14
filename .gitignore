@@ -1,2 +1,22 @@
-__pycache__
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+
+# PyInstaller (Compile files)
+build/
+dist/
+*.spec
+
+# IDEs
+.vscode/
+
+# Application Data
 config.json
+
+# Temporary files
+*.log
+*.tmp

@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 from power_api import power_api
 
 # 基本設定
-APP_VERSION = "0.2.3"
+APP_VERSION = "0.1.0"
 
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
@@ -63,6 +63,15 @@ class NativeEventFilter(QObject):
         super().__init__(parent)
         self.check_func = check_func
         # アプリケーションにインストールされるようにする
+
+def get_app_dir():
+    """実行ファイル(.exe)またはスクリプトがあるディレクトリを取得"""
+    if getattr(sys, 'frozen', False):
+        # PyInstallerで実行されている場合
+        return os.path.dirname(sys.executable)
+    else:
+        # 通常のスクリプトとして実行されている場合
+        return os.path.dirname(os.path.abspath(__file__))
 
 class AppCheckDialog(QDialog):
     def __init__(self, apps, action_name="実行", parent=None):
@@ -785,13 +794,16 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.tray.activated.connect(self.on_tray_activated)
 
         self.quick_panel = None
+        
+        # 初回起動時にconfigを作成しておく
+        self.save_config()
 
     def is_prevent_sleep_active(self):
         return power_api.is_prevent_sleep_active
 
     def load_config(self):
         try:
-            cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+            cfg_path = os.path.join(get_app_dir(), "config.json")
             if os.path.exists(cfg_path):
                 with open(cfg_path, "r", encoding="utf-8") as f:
                     cfg = json.load(f)
@@ -832,9 +844,9 @@ class TrayApplication(QAbstractNativeEventFilter):
                 "reserved_action": self.reserved_action,
                 "reserved_time": rt_str
             }
-            cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+            cfg_path = os.path.join(get_app_dir(), "config.json")
             with open(cfg_path, "w", encoding="utf-8") as f:
-                json.dump(cfg, f)
+                json.dump(cfg, f, indent=4) # 見やすく保存
         except Exception as e:
             print("config save error:", e)
 
