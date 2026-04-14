@@ -185,6 +185,7 @@ class QuickActionPanel(QWidget):
             btn.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
             btn.icon_lbl.setAlignment(Qt.AlignCenter)
             
+            btn.original_text = text
             btn.text_lbl = QLabel(text)
             btn.text_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
             btn.text_lbl.setAlignment(Qt.AlignCenter)
@@ -234,60 +235,70 @@ class QuickActionPanel(QWidget):
 
     def set_btn_style(self, btn, bg_color, is_highlighted):
         try:
+            # Qtのスタイルシート更新無視を完全に防ぐため、各ボタンごとのカウンターをコメントに仕込み、文字の完全一致を回避
+            if not hasattr(btn, 'style_counter'):
+                btn.style_counter = 0
+            btn.style_counter += 1
+            dummy = f"\n/* refresh: {btn.style_counter} */"
+            
             if is_highlighted:
                 shadow_color = self.get_rgba(bg_color, 40)
-                btn.setStyleSheet(f"QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.setStyleSheet(f"QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}{dummy}")
+                btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
+                btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
+                btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
             else:
-                btn.setStyleSheet(f"QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}")
-                btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.text_lbl.setStyleSheet(f"color: white; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-                btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.setStyleSheet(f"QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}{dummy}")
+                btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
+                btn.text_lbl.setStyleSheet(f"color: white; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
+                btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;{dummy}")
         except Exception as e:
             pass
 
     def on_btn_clicked(self, action_id):
         if action_id in (5, 6):
             # 5:ブロック切替, 6:詳細設定 は確認なしで即時実行
-            # 点滅中のボタンがあれば確実に元に戻してからhide
-            self.stop_blink()
+            self.reset_all()
             self.action_triggered.emit(action_id)
             self.hide()
             return
             
         if self.pending_action_id == action_id:
             # 2回目のクリック（またはキー）で確定
-            self.stop_blink()
+            self.reset_all()
             self.action_triggered.emit(action_id)
             self.hide()
         else:
             # 初回クリックで点滅状態へ
-            self.stop_blink()
+            self.reset_all()
             self.pending_action_id = action_id
             self.is_blink_bright = True
             self.set_btn_style(self.buttons[action_id], self.btn_colors[action_id], True)
             self.blink_timer.start(300) # 300ms間隔で点滅
 
     def stop_blink(self):
-        self.blink_timer.stop()
-        if self.pending_action_id and self.pending_action_id in self.buttons:
-            self.set_btn_style(self.buttons[self.pending_action_id], self.btn_colors[self.pending_action_id], False)
-        self.pending_action_id = None
-        self.is_blink_bright = False
+        self.reset_all()
 
     def reset_all(self):
         """全ボタンを通常状態に戻し、内部状態を完全にクリアする"""
-        self.blink_timer.stop()
+        if hasattr(self, 'blink_timer'):
+            self.blink_timer.stop()
         self.pending_action_id = None
         self.is_blink_bright = False
         for action_id, btn in self.buttons.items():
             self.set_btn_style(btn, self.btn_colors[action_id], False)
+            if hasattr(btn, 'original_text'):
+                btn.text_lbl.setText(btn.original_text)
+        self.update_button_texts()
+
+    def do_blink(self):
+        if self.pending_action_id and self.pending_action_id in self.buttons:
+            self.is_blink_bright = not self.is_blink_bright
+            btn = self.buttons[action_id := self.pending_action_id]
+            color = self.btn_colors[action_id]
+            self.set_btn_style(btn, color, self.is_blink_bright)
 
     def showEvent(self, event):
-        """表示するたびにリセットして、前回の状態を持ち越さない"""
-        self.reset_all()
         self.update_button_texts()
         super().showEvent(event)
 
@@ -295,13 +306,6 @@ class QuickActionPanel(QWidget):
         """非表示時もクリーンアップ"""
         self.reset_all()
         super().hideEvent(event)
-
-    def do_blink(self):
-        if self.pending_action_id and self.pending_action_id in self.buttons:
-            self.is_blink_bright = not self.is_blink_bright
-            btn = self.buttons[self.pending_action_id]
-            color = self.btn_colors[self.pending_action_id]
-            self.set_btn_style(btn, color, self.is_blink_bright)
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -614,13 +618,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_tray_activated)
 
-        self.quick_panel = QuickActionPanel()
-        self.quick_panel.action_triggered.connect(self.on_quick_action)
-        
-        # 初回表示の高速化（ウォームアップ）:
-        # 一度内部で画像としてレンダリングさせることで、フォントやスタイルの計算を事前に終わらせます
-        # 画面には出さないため、「勝手に閉じる」などのバグは起きません
-        self.quick_panel.grab()
+        self.quick_panel = None
 
     def is_prevent_sleep_active(self):
         return power_api.is_prevent_sleep_active
@@ -760,7 +758,17 @@ class TrayApplication(QAbstractNativeEventFilter):
 
     def on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.Trigger: # 左クリック
-            self.quick_panel.show_at_cursor()
+            if hasattr(self, 'quick_panel') and self.quick_panel is not None and self.quick_panel.isVisible():
+                self.quick_panel.hide()
+                self.quick_panel.deleteLater()
+                self.quick_panel = None
+            else:
+                # 完全に新しいインスタンスを毎度作成（フレームバッファの焼き付きを物理レベルで防止）
+                if hasattr(self, 'quick_panel') and self.quick_panel is not None:
+                    self.quick_panel.deleteLater()
+                self.quick_panel = QuickActionPanel()
+                self.quick_panel.action_triggered.connect(self.on_quick_action)
+                self.quick_panel.show_at_cursor()
 
     def on_quick_action(self, action_id):
         if action_id == 6:
