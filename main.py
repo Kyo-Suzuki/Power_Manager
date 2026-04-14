@@ -147,8 +147,8 @@ class QuickActionPanel(QWidget):
         self.blink_timer = QTimer(self)
         self.blink_timer.timeout.connect(self.do_blink)
         
-        # サイズを固定（3x2のグリッドに合わせたサイズ）
-        self.setFixedSize(300, 260)
+        # サイズを固定（全体を約70%に縮小）
+        self.setFixedSize(210, 185)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
@@ -169,12 +169,12 @@ class QuickActionPanel(QWidget):
         
         from PySide6.QtWidgets import QGridLayout
         grid_layout = QGridLayout()
-        grid_layout.setSpacing(10)
+        grid_layout.setSpacing(6) # 空白も少し詰める
         c_layout.addLayout(grid_layout)
         
         def add_menu_btn(text, action_id, bg_color, icon_char, row, col):
             btn = QPushButton()
-            btn.setFixedSize(85, 85)
+            btn.setFixedSize(60, 60)
             btn.setCursor(Qt.PointingHandCursor)
             
             layout = QGridLayout(btn)
@@ -228,26 +228,26 @@ class QuickActionPanel(QWidget):
         self.btn_toggle_block.text_lbl.setText(f"ブロック\n({status_text})")
 
     def set_btn_style(self, btn, bg_color, is_highlighted):
-        # ホバーエフェクト（CSS）をやめ、Python側で点滅状態のみスタイルを切り替える
         if is_highlighted:
             btn.setStyleSheet(f"""
-                QPushButton {{ background-color: white; border: 3px solid {bg_color}; border-radius: 5px; }}
+                QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}
             """)
-            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 24px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 11px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 60px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent; opacity: 0.1;")
+            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent; opacity: 0.1;")
         else:
             btn.setStyleSheet(f"""
                 QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}
             """)
-            btn.icon_lbl.setStyleSheet(f"color: white; font-size: 24px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet(f"color: white; font-size: 11px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            # 非選択時の背景数字は白の超薄い透過 (RGBAで指定)
-            btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 60px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet(f"color: white; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            # 非選択時の背景数字は白の超薄い透過 (RGBAで指定) ※サイズは点滅時と統一して42px
+            btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
 
     def on_btn_clicked(self, action_id):
-        if action_id in (5, 6): 
+        if action_id in (5, 6):
             # 5:ブロック切替, 6:詳細設定 は確認なしで即時実行
+            # 点滅中のボタンがあれば確実に元に戻してからhide
             self.stop_blink()
             self.action_triggered.emit(action_id)
             self.hide()
