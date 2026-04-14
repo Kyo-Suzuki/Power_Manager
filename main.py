@@ -124,12 +124,13 @@ class AppCheckDialog(QDialog):
         layout.addLayout(btn_layout)
         
         self.action = "cancel"
+        self.auto_exec_countdown = -1 # 自動実行までの秒数 (-1は待機)
 
     def refresh_apps(self):
         """現在のアプリ状況を再スキャンしてリストを更新する"""
         current_apps = power_api.get_running_apps()
         
-        # タイトルの更新 (全て閉じられた際に案内を変える)
+        # 全て閉じられた際の処理
         if not current_apps:
             self.list_widget.clear()
             item = QListWidgetItem("-- すべてのアプリが閉じられました --")
@@ -137,8 +138,21 @@ class AppCheckDialog(QDialog):
             self.list_widget.addItem(item)
             self.btn_close_all.setText("全終了済み")
             self.btn_close_all.setEnabled(False)
-            self.btn_continue.setFocus() # 実行ボタンにフォーカス
+            
+            # カウントダウン開始
+            if self.auto_exec_countdown == -1:
+                self.auto_exec_countdown = 5
+            
+            if self.auto_exec_countdown > 0:
+                self.btn_continue.setText(f"{self.action_name} ({self.auto_exec_countdown})")
+                self.auto_exec_countdown -= 1
+            elif self.auto_exec_countdown == 0:
+                self.accept_continue() # 自動実行
             return
+        
+        # アプリが残っている(または再出現した)場合はカウントダウンをリセット
+        self.auto_exec_countdown = -1
+        self.btn_continue.setText(self.action_name)
 
         # リストの更新
         self.apps = current_apps

@@ -20,3 +20,5 @@ config.json
 # Temporary files
 *.log
 *.tmp
+
+Package/
