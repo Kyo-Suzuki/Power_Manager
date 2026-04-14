@@ -912,11 +912,21 @@ class TrayApplication(QAbstractNativeEventFilter):
         elif color_name == "orange":
             color = QColor(255, 128, 0)
         else:
-            color = QColor(50, 150, 255)
+            color = QColor(50, 150, 255) # 青
             
         painter.setBrush(color)
         painter.setPen(Qt.NoPen)
-        painter.drawEllipse(4, 4, 56, 56)
+        # 丸をギリギリまで大きくする (余白を少し残してアンチエイリアスを綺麗に保つ)
+        painter.drawEllipse(2, 2, 60, 60)
+        
+        # 中央にアイコン(01)を合成する
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon", "icon_260414_01.png")
+        if os.path.exists(icon_path):
+            img = QPixmap(icon_path)
+            # ベース(64)に対して限界まで大きく(52x52)して中央に配置
+            scaled_img = img.scaled(52, 52, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            painter.drawPixmap(6, 6, scaled_img)
+            
         painter.end()
         return QIcon(pixmap)
 
@@ -997,7 +1007,11 @@ class TrayApplication(QAbstractNativeEventFilter):
     def reserve_action(self, action_idx, msecs, target_dt):
         self.reserved_action = action_idx
         self.reserved_time = target_dt
-        self.reserve_timer.start(msecs)
+        
+        # QTimerの上限対策 (24時間を1サイクルとして回す)
+        MAX_TIMER_MSECS = 86400000
+        self.reserve_timer.start(int(min(msecs, MAX_TIMER_MSECS)))
+        
         self.update_tray_icon()
         self.save_config()
         
@@ -1009,6 +1023,18 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.save_config()
         
     def on_reserve_timeout(self):
+        if not self.reserved_time:
+            return
+            
+        now = QDateTime.currentDateTime()
+        msecs = now.msecsTo(self.reserved_time)
+        
+        # まだ時間がある場合はタイマーを再始動 (QTimer上限対策)
+        if msecs > 500:
+            MAX_TIMER_MSECS = 86400000
+            self.reserve_timer.start(int(min(msecs, MAX_TIMER_MSECS)))
+            return
+
         if self.reserved_action > 0:
             act_idx = self.reserved_action
             self.cancel_reserve_action()
