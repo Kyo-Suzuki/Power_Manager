@@ -100,6 +100,11 @@ class AppCheckDialog(QDialog):
                 self.list_widget.addItem(item)
                 displayed_apps.add(app_name)
         
+        # リアルタイム更新用のタイマー
+        self.refresh_timer = QTimer(self)
+        self.refresh_timer.timeout.connect(self.refresh_apps)
+        self.refresh_timer.start(500) # 0.5秒間隔
+        
         layout.addWidget(self.list_widget)
         
         btn_layout = QHBoxLayout()
@@ -120,13 +125,44 @@ class AppCheckDialog(QDialog):
         
         self.action = "cancel"
 
+    def refresh_apps(self):
+        """現在のアプリ状況を再スキャンしてリストを更新する"""
+        current_apps = power_api.get_running_apps()
+        
+        # タイトルの更新 (全て閉じられた際に案内を変える)
+        if not current_apps:
+            self.list_widget.clear()
+            item = QListWidgetItem("-- すべてのアプリが閉じられました --")
+            item.setForeground(QColor(39, 174, 96)) # 緑色
+            self.list_widget.addItem(item)
+            self.btn_close_all.setText("全終了済み")
+            self.btn_close_all.setEnabled(False)
+            self.btn_continue.setFocus() # 実行ボタンにフォーカス
+            return
+
+        # リストの更新
+        self.apps = current_apps
+        self.list_widget.clear()
+        
+        from collections import Counter
+        counts = Counter([app["app_name"] for app in self.apps])
+        displayed_apps = set()
+        for app in self.apps:
+            app_name = app["app_name"]
+            if app_name not in displayed_apps:
+                count = counts[app_name]
+                display_text = app_name if count == 1 else f"{app_name} ({count})"
+                self.list_widget.addItem(display_text)
+                displayed_apps.add(app_name)
+
     def perform_close_apps(self):
-        from PySide6.QtWidgets import QApplication
         for app in self.apps:
             power_api.close_app(app["hwnd"])
-        QApplication.processEvents()
-        self.btn_close_all.setText("閉じる信号を送信しました")
+        self.btn_close_all.setText("信号送信中...")
         self.btn_close_all.setEnabled(False)
+        # 1.5秒後にボタンをもう一度有効化する(閉じるまで粘る人用)
+        QTimer.singleShot(1500, lambda: self.btn_close_all.setEnabled(True) if self.apps else None)
+        QTimer.singleShot(1500, lambda: self.btn_close_all.setText("リストのアプリを閉じる") if self.apps else None)
 
     def accept_continue(self):
         self.action = "continue"
