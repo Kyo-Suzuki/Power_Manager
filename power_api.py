@@ -217,16 +217,18 @@ class PowerAPI:
     def register_startup_task(self, exe_path):
         """タスクスケジューラに管理者権限でログイン時実行するタスクを登録する"""
         task_name = "PowerManagerAutoStart"
-        # /sc logon: ログオン時
-        # /tn: タスク名
-        # /tr: 実行ファイルパス
-        # /rl highest: 最上位の特権 (UAC回避)
-        # /f: 強制上書き
-        cmd = f'schtasks /create /tn "{task_name}" /tr "\'{exe_path}\'" /sc logon /rl highest /f'
+        # スペースを含むパスに対応するため、ダブルクォートを適切にネストさせる
+        # 参考: schtasks /create /tn "Name" /tr "\"C:\Path\To\Exe.exe\"" ...
+        inner_path = f'\\"{exe_path}\\"'
+        cmd = f'schtasks /create /tn "{task_name}" /tr "{inner_path}" /sc ONLOGON /rl highest /f'
         try:
-            subprocess.run(cmd, shell=True, check=True, creationflags=0x08000000)
+            res = subprocess.run(cmd, shell=True, capture_output=True, text=True, creationflags=0x08000000)
+            if res.returncode != 0:
+                print(f"Task registration failed: {res.stderr}")
+                return False
             return True
-        except:
+        except Exception as e:
+            print(f"Exception during task registration: {e}")
             return False
 
     def unregister_startup_task(self):
@@ -234,8 +236,8 @@ class PowerAPI:
         task_name = "PowerManagerAutoStart"
         cmd = f'schtasks /delete /tn "{task_name}" /f'
         try:
-            subprocess.run(cmd, shell=True, check=True, creationflags=0x08000000)
-            return True
+            res = subprocess.run(cmd, shell=True, capture_output=True, text=True, creationflags=0x08000000)
+            return res.returncode == 0
         except:
             return False
 
