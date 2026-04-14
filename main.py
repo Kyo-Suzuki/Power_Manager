@@ -144,6 +144,10 @@ class AppCheckDialog(QDialog):
         self.apps = current_apps
         self.list_widget.clear()
         
+        # ボタンの有効状態をアプリの有無で切り替える
+        self.btn_close_all.setEnabled(True)
+        self.btn_close_all.setText("リストのアプリを閉じる")
+        
         from collections import Counter
         counts = Counter([app["app_name"] for app in self.apps])
         displayed_apps = set()
@@ -158,11 +162,8 @@ class AppCheckDialog(QDialog):
     def perform_close_apps(self):
         for app in self.apps:
             power_api.close_app(app["hwnd"])
-        self.btn_close_all.setText("信号送信中...")
-        self.btn_close_all.setEnabled(False)
-        # 1.5秒後にボタンをもう一度有効化する(閉じるまで粘る人用)
-        QTimer.singleShot(1500, lambda: self.btn_close_all.setEnabled(True) if self.apps else None)
-        QTimer.singleShot(1500, lambda: self.btn_close_all.setText("リストのアプリを閉じる") if self.apps else None)
+        # 信号送信直後も、アプリがまだ残っていればボタンは有効なまま（再送可能）にするため
+        # ここでは無理に無効化せず refresh_apps に任せる
 
     def accept_continue(self):
         self.action = "continue"
