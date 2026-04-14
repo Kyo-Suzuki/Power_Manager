@@ -153,7 +153,7 @@ class QuickActionPanel(QWidget):
         
         self.container = QWidget()
         self.container.setStyleSheet("""
-            QWidget { background-color: rgba(255, 255, 255, 245); border-radius: 10px; border: 1px solid #cccccc; }
+            QWidget { background-color: rgba(255, 255, 255, 245); border-radius: 5px; border: 1px solid #cccccc; }
         """)
         c_layout = QVBoxLayout(self.container)
         c_layout.setSpacing(6)
@@ -228,14 +228,14 @@ class QuickActionPanel(QWidget):
         # ホバーエフェクト（CSS）をやめ、Python側で点滅状態のみスタイルを切り替える
         if is_highlighted:
             btn.setStyleSheet(f"""
-                QPushButton {{ background-color: white; border: 3px solid {bg_color}; border-radius: 12px; }}
+                QPushButton {{ background-color: white; border: 3px solid {bg_color}; border-radius: 5px; }}
             """)
             btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 24px; border: none; background: transparent;")
             btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 11px; font-weight: bold; border: none; background: transparent;")
             btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 10px; font-weight: bold; border: none; background: transparent;")
         else:
             btn.setStyleSheet(f"""
-                QPushButton {{ background-color: {bg_color}; border: none; border-radius: 12px; }}
+                QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}
             """)
             btn.icon_lbl.setStyleSheet("color: white; font-size: 24px; border: none; background: transparent;")
             btn.text_lbl.setStyleSheet("color: white; font-size: 11px; font-weight: bold; border: none; background: transparent;")
