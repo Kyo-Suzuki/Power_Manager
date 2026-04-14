@@ -239,7 +239,14 @@ class QuickActionPanel(QWidget):
                 hours = mins // 60
                 mins = mins % 60
                 
-                act_name = {1:"シャットダウン", 2:"スリープ", 3:"再起動", 4:"休止"}.get(reserved_action, "実行")
+                # スリープブロックの予約(6, 7)なら「有効/解除」、他はアクション名
+                if reserved_action == 6:
+                    act_name = "有効"
+                elif reserved_action == 7:
+                    act_name = "解除"
+                else:
+                    act_name = {1:"シャットダウン", 2:"スリープ", 3:"再起動", 4:"休止"}.get(reserved_action, "実行")
+                
                 if hours > 0:
                     time_str = f"{hours}時間{mins}分"
                 else:
@@ -684,6 +691,9 @@ class TrayApplication(QAbstractNativeEventFilter):
                         self.reserved_action = r_act
                         self.reserved_time = dt
                         self.reserve_timer.start(msecs)
+                
+                # 全て読み込んだ後にアイコンを最新状態に更新
+                self.update_tray_icon()
         except Exception as e:
             print("config load error:", e)
 
