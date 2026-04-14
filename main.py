@@ -147,8 +147,8 @@ class QuickActionPanel(QWidget):
         self.blink_timer = QTimer(self)
         self.blink_timer.timeout.connect(self.do_blink)
         
-        # サイズを固定（全体を約70%に縮小）
-        self.setFixedSize(210, 185)
+        # サイズを固定（ヘッダー増量に伴い少し高さを拡張）
+        self.setFixedSize(210, 205)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
@@ -160,9 +160,10 @@ class QuickActionPanel(QWidget):
         c_layout = QVBoxLayout(self.container)
         c_layout.setSpacing(6)
         
-        lbl = QLabel("クイックアクション")
-        lbl.setStyleSheet("color: #333333; font-weight: bold; border: none; background: transparent; padding: 5px;")
-        c_layout.addWidget(lbl)
+        self.header_lbl = QLabel("ステータス読み込み中...")
+        self.header_lbl.setTextFormat(Qt.RichText)
+        self.header_lbl.setStyleSheet(f"color: #333333; font-weight: bold; border: none; background: transparent; padding: 2px 5px; font-family: '{self.APP_FONT}'; font-size: 10px;")
+        c_layout.addWidget(self.header_lbl)
         
         self.buttons = {}
         self.btn_colors = {}
@@ -222,9 +223,32 @@ class QuickActionPanel(QWidget):
         
         layout.addWidget(self.container)
 
-    def update_button_texts(self):
-        # 現在の状態に合わせてボタンテキストを更新
+    def update_button_texts(self, reserved_action=0, reserved_time=None):
+        # 現在の状態に合わせてボタンテキストとヘッダーを更新
         is_active = power_api.is_prevent_sleep_active
+        block_text = "<span style='color:#e74c3c;'>有効</span>" if is_active else "解除"
+        
+        # 予約情報の文字列作成
+        res_text = "なし"
+        if reserved_action > 0 and reserved_time:
+            from PySide6.QtCore import QDateTime
+            now = QDateTime.currentDateTime()
+            secs = now.secsTo(reserved_time)
+            if secs > 0:
+                mins = secs // 60
+                hours = mins // 60
+                mins = mins % 60
+                
+                act_name = {1:"シャットダウン", 2:"スリープ", 3:"再起動", 4:"休止"}.get(reserved_action, "実行")
+                if hours > 0:
+                    time_str = f"{hours}時間{mins}分"
+                else:
+                    time_str = f"{mins}分"
+                res_text = f"{time_str}で{act_name}"
+        
+        self.header_lbl.setText(f"スリープブロック: {block_text}<br>予約: {res_text}")
+
+        # ブロックボタン自体のテキスト
         status_text = "解除" if is_active else "有効"
         self.btn_toggle_block.text_lbl.setText(f"ブロック\n({status_text})")
 
@@ -291,12 +315,12 @@ class QuickActionPanel(QWidget):
         """点滅（状態）を停止しリセットする"""
         self.reset_all()
 
-    def show_panel(self, rect):
+    def show_panel(self, rect, reserved_action=0, reserved_time=None):
         """トレイアイコンの座標(rect)を基準に表示位置を計算して表示"""
-        self.update_button_texts()
+        self.update_button_texts(reserved_action, reserved_time)
         
         # アイコンの中央X座標
-        center_x = rect.x() + (rect.width() // 2)
+        center_x = rect.x() + (rect.width() // 2) + 60
         
         # 基本表示位置（アイコンの真上 - 隙間5px）
         new_x = center_x - (self.width() // 2)
@@ -783,8 +807,12 @@ class TrayApplication(QAbstractNativeEventFilter):
                     self.quick_panel.deleteLater()
                 self.quick_panel = QuickActionPanel()
                 self.quick_panel.action_triggered.connect(self.on_quick_action)
-                # アイコンの座標(geometry)を渡して表示
-                self.quick_panel.show_panel(self.tray.geometry())
+                # アイコン座標と予約情報を渡して表示
+                self.quick_panel.show_panel(
+                    self.tray.geometry(), 
+                    self.reserved_action, 
+                    self.reserved_time
+                )
 
     def on_quick_action(self, action_id):
         if action_id == 6:
