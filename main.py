@@ -251,7 +251,9 @@ class QuickActionPanel(QWidget):
                     time_str = f"{hours}時間{mins}分"
                 else:
                     time_str = f"{mins}分"
-                res_text = f"{time_str}で{act_name}"
+                
+                # 予約がある場合は赤色で強調
+                res_text = f"<span style='color:#e74c3c;'>{time_str}で{act_name}</span>"
         
         self.header_lbl.setText(f"スリープブロック: {block_text}<br>予約: {res_text}")
 
