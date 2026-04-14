@@ -145,8 +145,8 @@ class QuickActionPanel(QWidget):
         self.blink_timer = QTimer(self)
         self.blink_timer.timeout.connect(self.do_blink)
         
-        # サイズを固定（項目が増えたので高さを370に調整）
-        self.setFixedSize(250, 370)
+        # サイズを固定（3x2のグリッドに合わせたサイズ）
+        self.setFixedSize(300, 260)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
@@ -165,23 +165,56 @@ class QuickActionPanel(QWidget):
         self.buttons = {}
         self.btn_colors = {}
         
-        def add_menu_btn(text, action_id, bg_color):
-            btn = QPushButton(text)
+        from PySide6.QtWidgets import QGridLayout
+        grid_layout = QGridLayout()
+        grid_layout.setSpacing(10)
+        c_layout.addLayout(grid_layout)
+        
+        def add_menu_btn(text, action_id, bg_color, icon_char, row, col):
+            btn = QPushButton()
+            btn.setFixedSize(85, 85)
             btn.setCursor(Qt.PointingHandCursor)
+            
+            layout = QGridLayout(btn)
+            layout.setContentsMargins(4, 4, 4, 4)
+            layout.setSpacing(0)
+            
+            btn.icon_lbl = QLabel(icon_char)
+            btn.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
+            btn.icon_lbl.setAlignment(Qt.AlignCenter)
+            
+            btn.text_lbl = QLabel(text)
+            btn.text_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
+            btn.text_lbl.setAlignment(Qt.AlignCenter)
+            btn.text_lbl.setWordWrap(True)
+            
+            btn.num_lbl = QLabel(str(action_id))
+            btn.num_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
+            btn.num_lbl.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
+            
+            layout.addWidget(btn.icon_lbl, 0, 0, 1, 1, Qt.AlignCenter)
+            layout.addWidget(btn.text_lbl, 1, 0, 1, 1, Qt.AlignCenter)
+            layout.addWidget(btn.num_lbl, 2, 0, 1, 1, Qt.AlignLeft | Qt.AlignBottom)
+            
+            layout.setRowStretch(0, 3)
+            layout.setRowStretch(1, 2)
+            layout.setRowStretch(2, 0)
+            
             self.set_btn_style(btn, bg_color, False)
             btn.clicked.connect(lambda: self.on_btn_clicked(action_id))
-            c_layout.addWidget(btn)
+            grid_layout.addWidget(btn, row, col)
             self.buttons[action_id] = btn
             self.btn_colors[action_id] = bg_color
             return btn
 
-        add_menu_btn(" [1] シャットダウン", 1, "#e74c3c")
-        add_menu_btn(" [2] スリープ", 2, "#3498db")
-        add_menu_btn(" [3] 再起動", 3, "#27ae60")
-        add_menu_btn(" [4] 休止状態", 4, "#95a5a6")
-        c_layout.addSpacing(5)
-        self.btn_toggle_block = add_menu_btn(" [5] スリープブロック", 5, "#e67e22")
-        add_menu_btn(" [6] 詳細設定・タイマー", 6, "#9b59b6")
+        # テンキーレイアウト (Row 0: 4,5,6 / Row 1: 1,2,3)
+        add_menu_btn("休止状態", 4, "#95a5a6", "●", 0, 0)
+        self.btn_toggle_block = add_menu_btn("ブロック", 5, "#e67e22", "●", 0, 1)
+        add_menu_btn("詳細設定", 6, "#9b59b6", "●", 0, 2)
+        
+        add_menu_btn("ｼｬｯﾄﾀﾞｳﾝ", 1, "#e74c3c", "●", 1, 0)
+        add_menu_btn("スリープ", 2, "#3498db", "●", 1, 1)
+        add_menu_btn("再起動", 3, "#27ae60", "●", 1, 2)
         
         layout.addWidget(self.container)
 
@@ -189,18 +222,24 @@ class QuickActionPanel(QWidget):
         # 現在の状態に合わせてボタンテキストを更新
         is_active = power_api.is_prevent_sleep_active
         status_text = "解除" if is_active else "有効"
-        self.btn_toggle_block.setText(f" [5] スリープブロック：{status_text}")
+        self.btn_toggle_block.text_lbl.setText(f"ブロック\n({status_text})")
 
     def set_btn_style(self, btn, bg_color, is_highlighted):
         # ホバーエフェクト（CSS）をやめ、Python側で点滅状態のみスタイルを切り替える
         if is_highlighted:
             btn.setStyleSheet(f"""
-                QPushButton {{ background-color: white; color: {bg_color}; border: 2px solid {bg_color}; padding: 8px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
+                QPushButton {{ background-color: white; border: 3px solid {bg_color}; border-radius: 12px; }}
             """)
+            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 24px; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 11px; font-weight: bold; border: none; background: transparent;")
+            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 10px; font-weight: bold; border: none; background: transparent;")
         else:
             btn.setStyleSheet(f"""
-                QPushButton {{ background-color: {bg_color}; color: white; border: none; padding: 10px; border-radius: 5px; font-size: 14px; text-align: left; font-weight: bold; }}
+                QPushButton {{ background-color: {bg_color}; border: none; border-radius: 12px; }}
             """)
+            btn.icon_lbl.setStyleSheet("color: white; font-size: 24px; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet("color: white; font-size: 11px; font-weight: bold; border: none; background: transparent;")
+            btn.num_lbl.setStyleSheet("color: rgba(255,255,255,0.7); font-size: 10px; font-weight: bold; border: none; background: transparent;")
 
     def on_btn_clicked(self, action_id):
         if action_id in (5, 6): 
