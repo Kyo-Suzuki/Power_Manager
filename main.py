@@ -273,6 +273,25 @@ class QuickActionPanel(QWidget):
         self.pending_action_id = None
         self.is_blink_bright = False
 
+    def reset_all(self):
+        """全ボタンを通常状態に戻し、内部状態を完全にクリアする"""
+        self.blink_timer.stop()
+        self.pending_action_id = None
+        self.is_blink_bright = False
+        for action_id, btn in self.buttons.items():
+            self.set_btn_style(btn, self.btn_colors[action_id], False)
+
+    def showEvent(self, event):
+        """表示するたびにリセットして、前回の状態を持ち越さない"""
+        self.reset_all()
+        self.update_button_texts()
+        super().showEvent(event)
+
+    def hideEvent(self, event):
+        """非表示時もクリーンアップ"""
+        self.reset_all()
+        super().hideEvent(event)
+
     def do_blink(self):
         if self.pending_action_id and self.pending_action_id in self.buttons:
             self.is_blink_bright = not self.is_blink_bright
