@@ -218,8 +218,8 @@ class QuickActionPanel(QWidget):
         add_menu_btn("詳細設定", 6, "#9b59b6", "●", 0, 2)
         
         add_menu_btn("ｼｬｯﾄﾀﾞｳﾝ", 1, "#e74c3c", "●", 1, 0)
-        add_menu_btn("スリープ", 2, "#3498db", "●", 1, 1)
-        add_menu_btn("再起動", 3, "#27ae60", "●", 1, 2)
+        add_menu_btn("再起動", 2, "#27ae60", "●", 1, 1)
+        add_menu_btn("スリープ", 3, "#3498db", "●", 1, 2)
         
         layout.addWidget(self.container)
 
@@ -245,7 +245,7 @@ class QuickActionPanel(QWidget):
                 elif reserved_action == 7:
                     act_name = "解除"
                 else:
-                    act_name = {1:"シャットダウン", 2:"スリープ", 3:"再起動", 4:"休止"}.get(reserved_action, "実行")
+                    act_name = {1:"シャットダウン", 2:"再起動", 3:"スリープ", 4:"休止"}.get(reserved_action, "実行")
                 
                 if hours > 0:
                     time_str = f"{hours}時間{mins}分"
@@ -376,24 +376,6 @@ class QuickActionPanel(QWidget):
             else:
                 self.hide()
         
-    def show_at_cursor(self):
-        self.reset_all() # 表示時は明示的に全リセット
-        self.update_button_texts()
-        cursor_pos = QCursor.pos()
-        new_x = cursor_pos.x() - (self.width() // 2)
-        new_y = cursor_pos.y() - self.height() - 15
-        
-        from PySide6.QtGui import QGuiApplication
-        screen = QGuiApplication.screenAt(cursor_pos)
-        if screen:
-            avail_rect = screen.availableGeometry()
-            if new_x + self.width() > avail_rect.right(): new_x = avail_rect.right() - self.width() - 5
-            if new_x < avail_rect.left(): new_x = avail_rect.left() + 5
-            if new_y < avail_rect.top(): new_y = cursor_pos.y() + 15
-
-        self.move(new_x, new_y)
-        self.show()
-        self.activateWindow()
 
 class SettingsDialog(QDialog):
     def __init__(self, app_core, parent=None):
@@ -423,8 +405,8 @@ class SettingsDialog(QDialog):
         h_res_act.addWidget(QLabel("アクション:"))
         self.cmb_action = QComboBox()
         self.cmb_action.addItem("シャットダウン", 1)
-        self.cmb_action.addItem("スリープ", 2)
-        self.cmb_action.addItem("再起動", 3)
+        self.cmb_action.addItem("再起動", 2)
+        self.cmb_action.addItem("スリープ", 3)
         self.cmb_action.addItem("休止状態", 4)
         self.cmb_action.addItem("スリープブロック有効", 6)
         self.cmb_action.addItem("スリープブロック解除", 7)
@@ -471,7 +453,7 @@ class SettingsDialog(QDialog):
 
         h_wake_btns = QHBoxLayout()
         self.btn_set_wake = QPushButton("セットしてスリープ")
-        self.btn_set_wake.clicked.connect(lambda: self.set_wake_timer(2))
+        self.btn_set_wake.clicked.connect(lambda: self.set_wake_timer(3))
         h_wake_btns.addWidget(self.btn_set_wake)
         
         self.btn_set_wake_hib = QPushButton("セットして休止")
@@ -887,8 +869,8 @@ class TrayApplication(QAbstractNativeEventFilter):
             dlg.exec()
             return
 
-        # アプリチェックは「シャットダウン(1)」と「再起動(3)」のみ行う
-        if check_apps and action_id in (1, 3):
+        # アプリチェックは「シャットダウン(1)」と「再起動(2)」のみ行う
+        if check_apps and action_id in (1, 2):
             apps = power_api.get_running_apps()
             if apps:
                 dlg = AppCheckDialog(apps)
@@ -900,9 +882,9 @@ class TrayApplication(QAbstractNativeEventFilter):
         if action_id == 1:
             power_api.shutdown()
         elif action_id == 2:
-            power_api.sleep()
-        elif action_id == 3:
             power_api.restart()
+        elif action_id == 3:
+            power_api.sleep()
         elif action_id == 4:
             power_api.hibernate()
         elif action_id == 6:
