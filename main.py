@@ -5,7 +5,7 @@ import ctypes
 from ctypes import wintypes
 from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, 
                                QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-                               QDialog, QCheckBox, QSpinBox, QComboBox, QListWidget, QListWidgetItem, QGroupBox, QDateTimeEdit)
+                               QDialog, QCheckBox, QSpinBox, QComboBox, QListWidget, QListWidgetItem, QGroupBox, QDateTimeEdit, QKeySequenceEdit)
 from PySide6.QtGui import QIcon, QAction, QKeySequence, QFont, QCursor, QColor, QPainter, QPixmap
 from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbstractNativeEventFilter
 
@@ -15,6 +15,45 @@ from power_api import power_api
 WM_QUERYENDSESSION = 0x0011
 WM_POWERBROADCAST = 0x0218
 PBT_APMRESUMESUSPEND = 0x0007
+WM_HOTKEY = 0x0312
+
+def parse_hotkey_str(hk_str):
+    if not hk_str:
+        return 0, 0
+    mod = 0
+    if "Ctrl" in hk_str: mod |= 0x0002
+    if "Alt" in hk_str: mod |= 0x0001
+    if "Shift" in hk_str: mod |= 0x0004
+    if "Meta" in hk_str or "Win" in hk_str: mod |= 0x0008
+    
+    parts = hk_str.split("+")
+    key_str = parts[-1].strip().upper()
+    vk = 0
+    
+    # 仮想キー(VK)のマッピング拡張
+    SPECIAL_KEYS = {
+        "RETURN": 0x0D, "ENTER": 0x0D, "ESC": 0x1B, "ESCAPE": 0x1B,
+        "SPACE": 0x20, "PGUP": 0x21, "PAGEUP": 0x21, "PGDOWN": 0x22, "PAGEDOWN": 0x22,
+        "END": 0x23, "HOME": 0x24, "LEFT": 0x25, "UP": 0x26, "RIGHT": 0x27, "DOWN": 0x28,
+        "INS": 0x2D, "INSERT": 0x2D, "DEL": 0x2E, "DELETE": 0x2E,
+        "PAUSE": 0x13, "PRTSCN": 0x2C, "PRINTSCREEN": 0x2C,
+        "NUMPAD0": 0x60, "NUMPAD1": 0x61, "NUMPAD2": 0x62, "NUMPAD3": 0x63, 
+        "NUMPAD4": 0x64, "NUMPAD5": 0x65, "NUMPAD6": 0x66, "NUMPAD7": 0x67, 
+        "NUMPAD8": 0x68, "NUMPAD9": 0x69,
+        "MULT": 0x6A, "MULTIPLY": 0x6A, "ADD": 0x6B, "SUB": 0x6D, "SUBTRACT": 0x6D,
+        "DECIMAL": 0x6E, "DIV": 0x6F, "DIVIDE": 0x6F
+    }
+    
+    if key_str in SPECIAL_KEYS:
+        vk = SPECIAL_KEYS[key_str]
+    elif len(key_str) == 1 and 'A' <= key_str <= 'Z':
+        vk = ord(key_str)
+    elif len(key_str) == 1 and '0' <= key_str <= '9':
+        vk = ord(key_str)
+    elif key_str.startswith('F') and key_str[1:].isdigit():
+        vk = 0x70 + int(key_str[1:]) - 1
+        
+    return mod, vk
 
 class NativeEventFilter(QObject):
     def __init__(self, check_func, parent=None):
@@ -422,6 +461,24 @@ class SettingsDialog(QDialog):
     def setup_ui(self):
         layout = QVBoxLayout(self)
         
+        # --- ホットキー設定 ---
+        group_hotkey = QGroupBox("グローバルショートカット (クイックパネル表示)")
+        l_hotkey = QVBoxLayout()
+        h_hotkey = QHBoxLayout()
+        h_hotkey.addWidget(QLabel("ショートカットキー:"))
+        
+        self.key_edit = QKeySequenceEdit()
+        self.key_edit.keySequenceChanged.connect(self.on_hotkey_changed)
+        h_hotkey.addWidget(self.key_edit)
+        
+        self.btn_clear_hotkey = QPushButton("クリア")
+        self.btn_clear_hotkey.clicked.connect(self.clear_hotkey)
+        h_hotkey.addWidget(self.btn_clear_hotkey)
+        
+        l_hotkey.addLayout(h_hotkey)
+        group_hotkey.setLayout(l_hotkey)
+        layout.addWidget(group_hotkey)
+
         # --- スリープブロック ---
         group_block = QGroupBox("スリープ・シャットダウン抑止機能")
         l_block = QVBoxLayout()
@@ -506,6 +563,16 @@ class SettingsDialog(QDialog):
 
     def sync_with_core(self):
         """アプリ本体で保持されている状態(予約等)を画面に反映させる"""
+        # ホットキーの同期
+        if self.app_core.hotkey_str:
+            self.key_edit.blockSignals(True)
+            self.key_edit.setKeySequence(QKeySequence(self.app_core.hotkey_str))
+            self.key_edit.blockSignals(False)
+        else:
+            self.key_edit.blockSignals(True)
+            self.key_edit.clear()
+            self.key_edit.blockSignals(False)
+
         # トグル状態の同期
         self.chk_block.setChecked(self.app_core.is_prevent_sleep_active())
         
@@ -534,6 +601,29 @@ class SettingsDialog(QDialog):
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
+
+    def on_hotkey_changed(self, sequence):
+        seq_str = sequence.toString(QKeySequence.PortableText)
+        if seq_str == "":
+            self.app_core.set_hotkey(seq_str)
+            self.key_edit.setStyleSheet("")
+            return
+            
+        success = self.app_core.set_hotkey(seq_str)
+        if not success:
+            self.key_edit.setStyleSheet("color: red; border: 1px solid red;")
+            dlg = SilentAlert("登録失敗", f"「{seq_str}」はOSの予約キー（または他アプリが使用中）のため登録できません。\n別のキーの組み合わせをお試しください。", self, is_warning=True)
+            dlg.exec()
+            self.clear_hotkey()
+        else:
+            self.key_edit.setStyleSheet("")
+
+    def clear_hotkey(self):
+        self.key_edit.blockSignals(True)
+        self.key_edit.clear()
+        self.key_edit.setStyleSheet("")
+        self.key_edit.blockSignals(False)
+        self.app_core.set_hotkey("")
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
@@ -662,6 +752,8 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.wake_target_time = None
         self.auto_block_on_wake = False
         self.last_wake_result = "なし"
+        self.hotkey_str = ""
+        self.hotkey_id = 999 # RegisterHotKeyの識別ID
         
         self.reserve_timer = QTimer()
         self.reserve_timer.setSingleShot(True)
@@ -694,6 +786,10 @@ class TrayApplication(QAbstractNativeEventFilter):
                 with open(cfg_path, "r", encoding="utf-8") as f:
                     cfg = json.load(f)
                     
+                # ホットキーの復元
+                hk_str = cfg.get("hotkey_str", "")
+                self.set_hotkey(hk_str)
+
                 # ブロック機能の復元
                 if cfg.get("prevent_sleep"):
                     power_api.set_prevent_sleep(True)
@@ -719,6 +815,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         try:
             rt_str = self.reserved_time.toString(Qt.ISODate) if self.reserved_time else None
             cfg = {
+                "hotkey_str": self.hotkey_str,
                 "prevent_sleep": power_api.is_prevent_sleep_active,
                 "reserved_action": self.reserved_action,
                 "reserved_time": rt_str
@@ -732,7 +829,13 @@ class TrayApplication(QAbstractNativeEventFilter):
     def nativeEventFilter(self, eventType, message):
         if eventType == b"windows_generic_MSG" or eventType == b"windows_dispatcher_MSG":
             msg = ctypes.wintypes.MSG.from_address(message.__int__())
-            if msg.message == WM_QUERYENDSESSION:
+            if msg.message == WM_HOTKEY:
+                if msg.wParam == self.hotkey_id:
+                    # ホットキーが押されたらパネルを開く・閉じる処理
+                    self.on_tray_activated(QSystemTrayIcon.Trigger)
+                    return True, 0
+                
+            elif msg.message == WM_QUERYENDSESSION:
                 if power_api.is_prevent_sleep_active:
                     # ブロック中ならシャットダウンをキャンセル
                     from PySide6.QtWidgets import QMessageBox
@@ -746,6 +849,29 @@ class TrayApplication(QAbstractNativeEventFilter):
                     self.handle_system_resume()
                     
         return False, 0
+
+    def set_hotkey(self, hk_str):
+        if self.hotkey_str:
+            ctypes.windll.user32.UnregisterHotKey(0, self.hotkey_id)
+        
+        self.hotkey_str = hk_str
+        success = True
+        
+        if hk_str:
+            mod, vk = parse_hotkey_str(hk_str)
+            if vk != 0:
+                # RegisterHotKey(hWnd, id, fsModifiers, vk)
+                res = ctypes.windll.user32.RegisterHotKey(0, self.hotkey_id, mod, vk)
+                if not res:
+                    print(f"Failed to register global hotkey: {hk_str} (mod={mod}, vk={vk})")
+                    self.hotkey_str = "" # 登録できないキー
+                    success = False
+            else:
+                self.hotkey_str = "" # そもそも解析できなかった
+                success = False
+        
+        self.save_config()
+        return success
 
     def handle_system_resume(self):
         if self.wake_target_time:
