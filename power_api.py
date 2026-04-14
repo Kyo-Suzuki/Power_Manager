@@ -208,8 +208,10 @@ class PowerAPI:
         return apps
 
     def close_app(self, hwnd):
-        """指定のウィンドウにWM_CLOSEを送る"""
-        WM_CLOSE = 0x0010
-        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        """指定のウィンドウにSC_CLOSE(右上の×ボタン押下相当)を送る"""
+        WM_SYSCOMMAND = 0x0112
+        SC_CLOSE = 0xF060
+        # 物理的な×ボタンクリックをシミュレートし、正規の終了プロセスを促す
+        user32.PostMessageW(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0)
 
 power_api = PowerAPI()
