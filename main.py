@@ -135,6 +135,8 @@ class SilentAlert(QDialog):
 class QuickActionPanel(QWidget):
     action_triggered = Signal(int)
 
+    APP_FONT = "Tazugane Gothic StdN"  # カスタマイズ用フォント名
+
     def __init__(self):
         super().__init__()
         self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
@@ -190,11 +192,12 @@ class QuickActionPanel(QWidget):
             
             btn.num_lbl = QLabel(str(action_id))
             btn.num_lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
-            btn.num_lbl.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
+            btn.num_lbl.setAlignment(Qt.AlignRight | Qt.AlignBottom)
             
+            # 背景数字を一番下（先に追加）に配置し、ボタン全体を覆うようにする
+            layout.addWidget(btn.num_lbl, 0, 0, 3, 1)
             layout.addWidget(btn.icon_lbl, 0, 0, 1, 1, Qt.AlignCenter)
             layout.addWidget(btn.text_lbl, 1, 0, 1, 1, Qt.AlignCenter)
-            layout.addWidget(btn.num_lbl, 2, 0, 1, 1, Qt.AlignLeft | Qt.AlignBottom)
             
             layout.setRowStretch(0, 3)
             layout.setRowStretch(1, 2)
@@ -230,16 +233,17 @@ class QuickActionPanel(QWidget):
             btn.setStyleSheet(f"""
                 QPushButton {{ background-color: white; border: 3px solid {bg_color}; border-radius: 5px; }}
             """)
-            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 24px; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 11px; font-weight: bold; border: none; background: transparent;")
-            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 10px; font-weight: bold; border: none; background: transparent;")
+            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 24px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 11px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 60px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent; opacity: 0.1;")
         else:
             btn.setStyleSheet(f"""
                 QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}
             """)
-            btn.icon_lbl.setStyleSheet("color: white; font-size: 24px; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet("color: white; font-size: 11px; font-weight: bold; border: none; background: transparent;")
-            btn.num_lbl.setStyleSheet("color: rgba(255,255,255,0.7); font-size: 10px; font-weight: bold; border: none; background: transparent;")
+            btn.icon_lbl.setStyleSheet(f"color: white; font-size: 24px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            btn.text_lbl.setStyleSheet(f"color: white; font-size: 11px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            # 非選択時の背景数字は白の超薄い透過 (RGBAで指定)
+            btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 60px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
 
     def on_btn_clicked(self, action_id):
         if action_id in (5, 6): 
