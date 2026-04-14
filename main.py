@@ -227,22 +227,26 @@ class QuickActionPanel(QWidget):
         status_text = "解除" if is_active else "有効"
         self.btn_toggle_block.text_lbl.setText(f"ブロック\n({status_text})")
 
+    def get_rgba(self, hex_color, alpha):
+        h = hex_color.lstrip('#')
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        return f"rgba({r}, {g}, {b}, {alpha})"
+
     def set_btn_style(self, btn, bg_color, is_highlighted):
-        if is_highlighted:
-            btn.setStyleSheet(f"""
-                QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}
-            """)
-            btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.num_lbl.setStyleSheet(f"color: {bg_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent; opacity: 0.1;")
-        else:
-            btn.setStyleSheet(f"""
-                QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}
-            """)
-            btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            btn.text_lbl.setStyleSheet(f"color: white; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
-            # 非選択時の背景数字は白の超薄い透過 (RGBAで指定) ※サイズは点滅時と統一して42px
-            btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+        try:
+            if is_highlighted:
+                shadow_color = self.get_rgba(bg_color, 40)
+                btn.setStyleSheet(f"QPushButton {{ background-color: white; border: 2px solid {bg_color}; border-radius: 5px; }}")
+                btn.icon_lbl.setStyleSheet(f"color: {bg_color}; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.text_lbl.setStyleSheet(f"color: {bg_color}; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.num_lbl.setStyleSheet(f"color: {shadow_color}; font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+            else:
+                btn.setStyleSheet(f"QPushButton {{ background-color: {bg_color}; border: none; border-radius: 5px; }}")
+                btn.icon_lbl.setStyleSheet(f"color: white; font-size: 17px; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.text_lbl.setStyleSheet(f"color: white; font-size: 8px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+                btn.num_lbl.setStyleSheet(f"color: rgba(255, 255, 255, 40); font-size: 42px; font-weight: bold; font-family: '{self.APP_FONT}'; border: none; background: transparent;")
+        except Exception as e:
+            pass
 
     def on_btn_clicked(self, action_id):
         if action_id in (5, 6):
@@ -321,7 +325,7 @@ class QuickActionPanel(QWidget):
         super().focusOutEvent(event)
 
     def show_at_cursor(self):
-        self.stop_blink()
+        self.reset_all() # 表示時は明示的に全リセット
         self.update_button_texts()
         cursor_pos = QCursor.pos()
         new_x = cursor_pos.x() - (self.width() // 2)
