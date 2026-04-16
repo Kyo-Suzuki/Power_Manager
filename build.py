@@ -75,9 +75,11 @@ def build():
         print("警告: バージョン情報の生成に失敗しました。")
 
     # PyInstallerのオプション設定
+    dist_path = os.path.join("dist", APP_NAME)
     opts = [
         MAIN_SCRIPT,
         f"--name={APP_NAME}",
+        f"--distpath={dist_path}", # 出力先を dist/Power_Manager に設定
         "--onefile",           # 1つのEXEにまとめる
         "--noconsole",         # コンソール画面を表示しない
         "--uac-admin",         # 管理者権限を要求する
@@ -92,7 +94,7 @@ def build():
     PyInstaller.__main__.run(opts)
 
     print(f"\n--- ビルド完了 ---")
-    print(f"dist/{APP_NAME}.exe が生成されました。")
+    print(f"{dist_path}/{APP_NAME}.exe が生成されました。")
 
 if __name__ == "__main__":
     build()
