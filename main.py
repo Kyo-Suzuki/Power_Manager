@@ -709,13 +709,22 @@ class SettingsDialog(QDialog):
             dlg.exec()
 
     def on_hotkey_changed(self, sequence):
-        seq_str = sequence.toString(QKeySequence.PortableText)
-        if seq_str == "":
-            self.app_core.set_hotkey(seq_str)
+        full_str = sequence.toString(QKeySequence.PortableText)
+        if not full_str:
+            self.app_core.set_hotkey("")
             self.key_edit.setStyleSheet("")
             self.key_edit.clearFocus()
+            self.setFocus()
             return
             
+        # 複数のキー（例: Ctrl+K, Ctrl+C）が入力された場合、最初の1つだけを採用する
+        seq_str = full_str.split(',')[0].strip()
+        
+        # UIの表示を1つ目のキーだけに強制的に書き換え、シグナルを止めて無限ループを防ぐ
+        self.key_edit.blockSignals(True)
+        self.key_edit.setKeySequence(QKeySequence(seq_str))
+        self.key_edit.blockSignals(False)
+
         success = self.app_core.set_hotkey(seq_str)
         if not success:
             self.key_edit.setStyleSheet("color: red; border: 1px solid red;")
@@ -725,6 +734,7 @@ class SettingsDialog(QDialog):
         else:
             self.key_edit.setStyleSheet("")
             self.key_edit.clearFocus()
+            self.setFocus()
 
     def clear_hotkey(self):
         self.key_edit.blockSignals(True)
@@ -733,6 +743,7 @@ class SettingsDialog(QDialog):
         self.key_edit.blockSignals(False)
         self.app_core.set_hotkey("")
         self.key_edit.clearFocus()
+        self.setFocus()
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
