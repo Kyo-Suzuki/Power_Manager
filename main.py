@@ -76,19 +76,15 @@ def parse_hotkey_str(hk_str):
     return mod, vk
 
 class MyKeySequenceEdit(QKeySequenceEdit):
-    """フォーカスが外れた際、またはキーを離した際（非修飾キー）に確定処理を行うカスタムクラス"""
+    """キーを離した際（非修飾キー）に即座に確定させるカスタムクラス"""
     editingFinished = Signal()
-    
-    def focusOutEvent(self, event):
-        super().focusOutEvent(event)
-        self.editingFinished.emit()
 
     def keyReleaseEvent(self, event):
         super().keyReleaseEvent(event)
-        # 非修飾キーが離されたら即座にフォーカスを外して確定させる
         key = event.key()
+        # 非修飾キーが離されたら確定シグナルを発行してフォーカスを外す
         if key not in (Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_unknown):
-            # フォーカスを外すことで focusOutEvent -> editingFinished が走る
+            self.editingFinished.emit()
             self.clearFocus()
 
 class NativeEventFilter(QObject):
