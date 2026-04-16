@@ -29,8 +29,16 @@ def parse_hotkey_str(hk_str):
     if "Shift" in hk_str: mod |= 0x0004
     if "Meta" in hk_str or "Win" in hk_str: mod |= 0x0008
     
-    parts = hk_str.split("+")
-    key_str = parts[-1].strip().upper()
+    # QKeySequence.PortableText では "+" キーが "Ctrl++" のように表現されることがある
+    if hk_str.endswith("++"):
+        key_str = "+"
+    else:
+        parts = hk_str.split("+")
+        key_str = parts[-1].strip().upper()
+    
+    if not key_str or key_str in ("CTRL", "ALT", "SHIFT", "META", "WIN"):
+        return mod, 0 # 修飾キーのみの状態
+    
     vk = 0
     
     # 仮想キー(VK)のマッピング拡張
@@ -44,19 +52,44 @@ def parse_hotkey_str(hk_str):
         "NUMPAD4": 0x64, "NUMPAD5": 0x65, "NUMPAD6": 0x66, "NUMPAD7": 0x67, 
         "NUMPAD8": 0x68, "NUMPAD9": 0x69,
         "MULT": 0x6A, "MULTIPLY": 0x6A, "ADD": 0x6B, "SUB": 0x6D, "SUBTRACT": 0x6D,
-        "DECIMAL": 0x6E, "DIV": 0x6F, "DIVIDE": 0x6F
+        "DECIMAL": 0x6E, "DIV": 0x6F, "DIVIDE": 0x6F,
+        "+": 0xBB, "-": 0xBD, ".": 0xBE, ",": 0xBC, "/": 0xBF, ";": 0xBA, ":": 0xBA,
+        "[": 0xDB, "]": 0xDD, "\\": 0xDC, "@": 0xC0, "^": 0xDE
     }
     
     if key_str in SPECIAL_KEYS:
         vk = SPECIAL_KEYS[key_str]
-    elif len(key_str) == 1 and 'A' <= key_str <= 'Z':
-        vk = ord(key_str)
-    elif len(key_str) == 1 and '0' <= key_str <= '9':
-        vk = ord(key_str)
+    elif len(key_str) == 1:
+        # VkKeyScanW を使って文字から仮想キーコードを取得
+        res = ctypes.windll.user32.VkKeyScanW(ord(key_str))
+        if res != -1:
+            vk = res & 0xFF
+        else:
+            # フォールバック
+            if 'A' <= key_str <= 'Z':
+                vk = ord(key_str)
+            elif '0' <= key_str <= '9':
+                vk = ord(key_str)
     elif key_str.startswith('F') and key_str[1:].isdigit():
         vk = 0x70 + int(key_str[1:]) - 1
         
     return mod, vk
+
+class MyKeySequenceEdit(QKeySequenceEdit):
+    """フォーカスが外れた際、またはキーを離した際（非修飾キー）に確定処理を行うカスタムクラス"""
+    editingFinished = Signal()
+    
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.editingFinished.emit()
+
+    def keyReleaseEvent(self, event):
+        super().keyReleaseEvent(event)
+        # 非修飾キーが離されたら即座にフォーカスを外して確定させる
+        key = event.key()
+        if key not in (Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_unknown):
+            # フォーカスを外すことで focusOutEvent -> editingFinished が走る
+            self.clearFocus()
 
 class NativeEventFilter(QObject):
     def __init__(self, check_func, parent=None):
@@ -530,9 +563,10 @@ class SettingsDialog(QDialog):
         h_hotkey = QHBoxLayout()
         h_hotkey.addWidget(QLabel("ショートカットキー:"))
         
-        self.key_edit = QKeySequenceEdit()
+        self.key_edit = MyKeySequenceEdit()
         self.key_edit.setFocusPolicy(Qt.ClickFocus)
         self.key_edit.keySequenceChanged.connect(self.on_hotkey_changed)
+        self.key_edit.editingFinished.connect(lambda: self.on_hotkey_changed(self.key_edit.keySequence()))
         h_hotkey.addWidget(self.key_edit)
         
         self.btn_clear_hotkey = QPushButton("クリア")
@@ -720,6 +754,12 @@ class SettingsDialog(QDialog):
         # 複数のキー（例: Ctrl+K, Ctrl+C）が入力された場合、最初の1つだけを採用する
         seq_str = full_str.split(',')[0].strip()
         
+        mod, vk = parse_hotkey_str(seq_str)
+        if vk == 0:
+            # 修飾キーのみの状態、あるいは解析不能なキーの場合は何もしない（入力中とみなす）
+            self.key_edit.setStyleSheet("border: 1px solid #3498db;") # 入力中（青枠）
+            return
+        
         # UIの表示を1つ目のキーだけに強制的に書き換え、シグナルを止めて無限ループを防ぐ
         self.key_edit.blockSignals(True)
         self.key_edit.setKeySequence(QKeySequence(seq_str))
@@ -732,7 +772,7 @@ class SettingsDialog(QDialog):
             dlg.exec()
             self.clear_hotkey()
         else:
-            self.key_edit.setStyleSheet("")
+            self.key_edit.setStyleSheet("") # 正常（枠線なし）
             self.key_edit.clearFocus()
             self.setFocus()
 
