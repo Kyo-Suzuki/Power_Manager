@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 from power_api import power_api
 
 # 基本設定
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 # WM_QUERYENDSESSION 定数
 WM_QUERYENDSESSION = 0x0011
@@ -531,6 +531,7 @@ class SettingsDialog(QDialog):
         h_hotkey.addWidget(QLabel("ショートカットキー:"))
         
         self.key_edit = QKeySequenceEdit()
+        self.key_edit.setFocusPolicy(Qt.ClickFocus)
         self.key_edit.keySequenceChanged.connect(self.on_hotkey_changed)
         h_hotkey.addWidget(self.key_edit)
         
@@ -631,6 +632,9 @@ class SettingsDialog(QDialog):
         
         group_misc.setLayout(l_misc)
         layout.addWidget(group_misc)
+
+        # 初期状態で入力欄にフォーカスが当たらないようにする
+        self.setFocus()
         
         self.sync_with_core()
 
@@ -709,6 +713,7 @@ class SettingsDialog(QDialog):
         if seq_str == "":
             self.app_core.set_hotkey(seq_str)
             self.key_edit.setStyleSheet("")
+            self.key_edit.clearFocus()
             return
             
         success = self.app_core.set_hotkey(seq_str)
@@ -719,6 +724,7 @@ class SettingsDialog(QDialog):
             self.clear_hotkey()
         else:
             self.key_edit.setStyleSheet("")
+            self.key_edit.clearFocus()
 
     def clear_hotkey(self):
         self.key_edit.blockSignals(True)
@@ -726,6 +732,7 @@ class SettingsDialog(QDialog):
         self.key_edit.setStyleSheet("")
         self.key_edit.blockSignals(False)
         self.app_core.set_hotkey("")
+        self.key_edit.clearFocus()
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
