@@ -11,19 +11,24 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 
 from power_api import power_api
 
+def get_resource_path(relative_path):
+    """リソース（EXE同梱またはスクリプト相対）の絶対パスを取得"""
+    if hasattr(sys, '_MEIPASS'):
+        # PyInstallerの一時解凍先
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
+
 def get_app_dir():
-    """実行ファイル(.exe)またはスクリプトがあるディレクトリを取得"""
+    """設定ファイル(config.json)等を保存する、実行ファイル本体があるディレクトリを取得"""
     if getattr(sys, 'frozen', False):
-        # PyInstallerで実行されている場合
         return os.path.dirname(sys.executable)
-    else:
-        # 通常のスクリプトとして実行されている場合
-        return os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(os.path.abspath(__file__))
 
 # バージョン情報の読み込み
 def load_version():
     try:
-        v_path = os.path.join(get_app_dir(), "version.json")
+        # version.json はリソースとして同梱されているため get_resource_path を使用
+        v_path = get_resource_path("version.json")
         if os.path.exists(v_path):
             with open(v_path, "r", encoding="utf-8") as f:
                 v_data = json.load(f)
