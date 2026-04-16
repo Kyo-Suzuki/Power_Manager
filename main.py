@@ -902,7 +902,7 @@ class SettingsDialog(QDialog):
                     self.app_core.save_config()
                     self.sync_with_core()
                     # 指定されたアクション（スリープ or 休止）を実行
-                    self.app_core.execute_power_action(action_id, check_apps=False)
+                    self.app_core.execute_power_action(action_id, check_apps=False, force=True)
                 else:
                     dlg_err = SilentAlert("エラー", "タイマーのセットに失敗しました。", self, is_warning=True)
                     dlg_err.exec()
@@ -1235,18 +1235,23 @@ class TrayApplication(QAbstractNativeEventFilter):
             id_map = {1:1, 2:2, 3:3, 4:4, 6:6, 7:7}
             action_id = id_map.get(act_idx)
             if action_id:
-                self.execute_power_action(action_id, check_apps=True)
+                # タイマーによる実行は「絶対権限」を持たせるため check_apps=False, force=True とする
+                self.execute_power_action(action_id, check_apps=False, force=True)
             
             # 設定画面が開いていれば同期（「予約なし」の表示に戻す）
             if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
                 self.settings_dlg.sync_with_core()
 
-    def execute_power_action(self, action_id, check_apps=True):
-        # スリープ抑止中（ブロック中）は、本ソフトからの操作を一切拒否する
+    def execute_power_action(self, action_id, check_apps=True, force=False):
+        # スリープ抑止中（ブロック中）は、通常は操作を拒否する
+        # ただしforce=True（タイマーなど）の場合は、ブロックを強制的に解除して実行する
         if power_api.is_prevent_sleep_active and action_id in (1, 2, 3, 4):
-            dlg = SilentAlert("操作拒否", "スリープ抑止（ブロック）機能が有効です。\n操作を実行するには、まずブロックを解除してください。", is_warning=True)
-            dlg.exec()
-            return
+            if force:
+                self.toggle_block(False)
+            else:
+                dlg = SilentAlert("操作拒否", "スリープ抑止（ブロック）機能が有効です。\n操作を実行するには、まずブロックを解除してください。", is_warning=True)
+                dlg.exec()
+                return
 
         # アプリチェックは「シャットダウン(1)」と「再起動(2)」のみ行う
         if check_apps and action_id in (1, 2):
@@ -1256,17 +1261,18 @@ class TrayApplication(QAbstractNativeEventFilter):
                 dlg = AppCheckDialog(apps, action_name=action_name)
                 dlg.exec()
                 if dlg.action == "cancel":
+                    # 強制実行中にキャンセルされた場合はブロックを戻さない（ユーザーの明示的キャンセル）
                     return
 
         # 実行
         if action_id == 1:
-            power_api.shutdown()
+            power_api.shutdown(force=force)
         elif action_id == 2:
-            power_api.restart()
+            power_api.restart(force=force)
         elif action_id == 3:
-            power_api.sleep()
+            power_api.sleep(force=force)
         elif action_id == 4:
-            power_api.hibernate()
+            power_api.hibernate(force=force)
         elif action_id == 6:
             self.toggle_block(True)
         elif action_id == 7:

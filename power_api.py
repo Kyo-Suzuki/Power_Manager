@@ -60,13 +60,13 @@ class PowerAPI:
         f_flag = "/f" if force else ""
         subprocess.Popen(f"shutdown /r {f_flag} /t 0", shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
 
-    def sleep(self):
-        # 0: Standby, 0: NO force, 0: NO wake disabled
-        powrprof.SetSuspendState(0, 0, 0)
+    def sleep(self, force=False):
+        # 0: Standby, force, 0: NO wake disabled
+        powrprof.SetSuspendState(0, 1 if force else 0, 0)
 
-    def hibernate(self):
-        # 1: Hibernate, 0: NO force, 0: NO wake disabled
-        powrprof.SetSuspendState(1, 0, 0)
+    def hibernate(self, force=False):
+        # 1: Hibernate, force, 0: NO wake disabled
+        powrprof.SetSuspendState(1, 1 if force else 0, 0)
 
     def set_prevent_sleep(self, enable: bool):
         if enable:
