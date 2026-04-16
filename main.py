@@ -11,15 +11,25 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 
 from power_api import power_api
 
+def get_app_dir():
+    """実行ファイル(.exe)またはスクリプトがあるディレクトリを取得"""
+    if getattr(sys, 'frozen', False):
+        # PyInstallerで実行されている場合
+        return os.path.dirname(sys.executable)
+    else:
+        # 通常のスクリプトとして実行されている場合
+        return os.path.dirname(os.path.abspath(__file__))
+
 # バージョン情報の読み込み
 def load_version():
     try:
         v_path = os.path.join(get_app_dir(), "version.json")
         if os.path.exists(v_path):
             with open(v_path, "r", encoding="utf-8") as f:
-                return json.load(f).get("version", "1.0.0")
-    except:
-        pass
+                v_data = json.load(f)
+                return v_data.get("version", "1.0.0")
+    except Exception as e:
+        print(f"Error loading version: {e}")
     return "1.0.0"
 
 APP_VERSION = load_version()
