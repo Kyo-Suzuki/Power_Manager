@@ -2,10 +2,12 @@ import os
 import sys
 import json
 import ctypes
+import requests
+import threading
 from ctypes import wintypes
 from PySide6.QtWidgets import (QApplication, QSystemTrayIcon, QMenu, QWidget, 
                                QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-                               QDialog, QCheckBox, QSpinBox, QComboBox, QListWidget, QListWidgetItem, QGroupBox, QDateTimeEdit, QKeySequenceEdit)
+                               QDialog, QCheckBox, QSpinBox, QComboBox, QListWidget, QListWidgetItem, QGroupBox, QDateTimeEdit, QKeySequenceEdit, QLineEdit)
 from PySide6.QtGui import QIcon, QAction, QKeySequence, QFont, QCursor, QColor, QPainter, QPixmap
 from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbstractNativeEventFilter
 
@@ -670,6 +672,19 @@ class SettingsDialog(QDialog):
         self.btn_set_wake_hib.clicked.connect(lambda: self.set_wake_timer(4))
         h_wake_btns.addWidget(self.btn_set_wake_hib)
         l_wake.addLayout(h_wake_btns)
+
+        # --- ntfy 設定 ---
+        h_ntfy = QHBoxLayout()
+        h_ntfy.addWidget(QLabel("ntfyトピック名:"))
+        self.ntfy_edit = QLineEdit()
+        self.ntfy_edit.setPlaceholderText("例: my_pc_alarm")
+        self.ntfy_edit.textChanged.connect(self.on_ntfy_changed)
+        h_ntfy.addWidget(self.ntfy_edit)
+        self.btn_test_ntfy = QPushButton("テスト送信")
+        self.btn_test_ntfy.setFixedWidth(80)
+        self.btn_test_ntfy.clicked.connect(self.test_ntfy)
+        h_ntfy.addWidget(self.btn_test_ntfy)
+        l_wake.addLayout(h_ntfy)
         
         self.lbl_wake_status = QLabel("前回の復帰結果: なし")
         self.lbl_wake_status.setStyleSheet("color: gray;")
@@ -736,6 +751,11 @@ class SettingsDialog(QDialog):
             self.lbl_wake_status.setStyleSheet("color: gray;")
         else:
             self.lbl_wake_status.setStyleSheet("color: #27ae60; font-weight: bold;")
+
+        # ntfy設定の同期
+        self.ntfy_edit.blockSignals(True)
+        self.ntfy_edit.setText(self.app_core.ntfy_topic_name)
+        self.ntfy_edit.blockSignals(False)
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
@@ -805,6 +825,13 @@ class SettingsDialog(QDialog):
         self.app_core.set_hotkey("")
         self.key_edit.clearFocus()
         self.setFocus()
+
+    def on_ntfy_changed(self, text):
+        self.app_core.ntfy_topic_name = text.strip()
+        self.app_core.save_config()
+
+    def test_ntfy(self):
+        self.app_core.send_ntfy_notification("Power Manager: テスト通知です。")
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
@@ -931,6 +958,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.reserved_time = None
         
         self.wake_target_time = None
+        self.ntfy_topic_name = ""
         self.auto_block_on_wake = False
         self.last_wake_result = "なし"
         self.hotkey_str = ""
@@ -981,6 +1009,9 @@ class TrayApplication(QAbstractNativeEventFilter):
                 hk_str = cfg.get("hotkey_str", "")
                 self.set_hotkey(hk_str)
 
+                # ntfy設定の復元
+                self.ntfy_topic_name = cfg.get("ntfy_topic", "")
+
                 # ブロック機能の復元
                 if cfg.get("prevent_sleep"):
                     power_api.set_prevent_sleep(True)
@@ -1011,7 +1042,8 @@ class TrayApplication(QAbstractNativeEventFilter):
                 "hotkey_str": self.hotkey_str,
                 "prevent_sleep": power_api.is_prevent_sleep_active,
                 "reserved_action": self.reserved_action,
-                "reserved_time": rt_str
+                "reserved_time": rt_str,
+                "ntfy_topic": self.ntfy_topic_name
             }
             cfg_path = os.path.join(get_app_dir(), "config.json")
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -1066,6 +1098,21 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.save_config()
         return success
 
+    def send_ntfy_notification(self, message):
+        """ntfy.shへ通知を送信する（UIスレッドをブロックしないようスレッドを使用）"""
+        topic = self.ntfy_topic_name.strip()
+        if not topic:
+            return
+
+        def _task():
+            try:
+                url = f"https://ntfy.sh/{topic}"
+                requests.post(url, data=message.encode('utf-8'), timeout=5)
+            except Exception as e:
+                print(f"ntfy notification failed: {e}")
+
+        threading.Thread(target=_task, daemon=True).start()
+
     def handle_system_resume(self):
         if self.wake_target_time:
             now = QDateTime.currentDateTime()
@@ -1087,6 +1134,9 @@ class TrayApplication(QAbstractNativeEventFilter):
             
             self.update_tray_icon()
             self.save_config()
+            
+            # 復帰通知の送信
+            self.send_ntfy_notification(f"PCが復帰しました: {self.last_wake_result}")
             
             # 開いている設定画面があれば表示を更新する
             if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
