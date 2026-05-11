@@ -831,7 +831,7 @@ class SettingsDialog(QDialog):
         self.app_core.save_config()
 
     def test_ntfy(self):
-        self.app_core.send_ntfy_notification("Power Manager: テスト通知です。")
+        self.app_core.send_ntfy_notification("テスト通知")
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
@@ -1098,7 +1098,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         self.save_config()
         return success
 
-    def send_ntfy_notification(self, message):
+    def send_ntfy_notification(self, message, title="Power Manager"):
         """ntfy.shへ通知を送信する（UIスレッドをブロックしないようスレッドを使用）"""
         topic = self.ntfy_topic_name.strip()
         if not topic:
@@ -1107,7 +1107,8 @@ class TrayApplication(QAbstractNativeEventFilter):
         def _task():
             try:
                 url = f"https://ntfy.sh/{topic}"
-                requests.post(url, data=message.encode('utf-8'), timeout=5)
+                headers = {"Title": title}
+                requests.post(url, data=message.encode('utf-8'), headers=headers, timeout=5)
             except Exception as e:
                 print(f"ntfy notification failed: {e}")
 
@@ -1136,7 +1137,8 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.save_config()
             
             # 復帰通知の送信
-            self.send_ntfy_notification(f"PCが復帰しました: {self.last_wake_result}")
+            resume_time_str = now.toString('HH:mm:ss')
+            self.send_ntfy_notification(f"復帰しました ({resume_time_str})")
             
             # 開いている設定画面があれば表示を更新する
             if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
