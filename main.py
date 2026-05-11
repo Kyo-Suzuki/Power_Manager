@@ -674,6 +674,11 @@ class SettingsDialog(QDialog):
         l_wake.addLayout(h_wake_btns)
 
         # --- ntfy 設定 ---
+        # ntfy 復帰時通知チェックボックス
+        self.chk_ntfy_on_resume = QCheckBox("復帰時にntfy通知を送信する")
+        self.chk_ntfy_on_resume.toggled.connect(self.on_ntfy_on_resume_toggled)
+        l_wake.addWidget(self.chk_ntfy_on_resume)
+
         h_ntfy = QHBoxLayout()
         h_ntfy.addWidget(QLabel("ntfyトピック名:"))
         self.ntfy_edit = QLineEdit()
@@ -686,11 +691,6 @@ class SettingsDialog(QDialog):
         h_ntfy.addWidget(self.btn_test_ntfy)
         l_wake.addLayout(h_ntfy)
         
-        # ntfy 復帰時通知チェックボックス
-        self.chk_ntfy_on_resume = QCheckBox("復帰時にntfy通知を送信する")
-        self.chk_ntfy_on_resume.toggled.connect(self.on_ntfy_on_resume_toggled)
-        l_wake.addWidget(self.chk_ntfy_on_resume)
-
         self.lbl_wake_status = QLabel("前回の復帰結果: なし")
         self.lbl_wake_status.setStyleSheet("color: gray;")
         l_wake.addWidget(self.lbl_wake_status)
@@ -765,6 +765,10 @@ class SettingsDialog(QDialog):
         self.chk_ntfy_on_resume.blockSignals(True)
         self.chk_ntfy_on_resume.setChecked(self.app_core.send_ntfy_on_resume)
         self.chk_ntfy_on_resume.blockSignals(False)
+
+        # 有効状態の同期
+        self.ntfy_edit.setEnabled(self.app_core.send_ntfy_on_resume)
+        self.btn_test_ntfy.setEnabled(self.app_core.send_ntfy_on_resume)
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
@@ -845,6 +849,8 @@ class SettingsDialog(QDialog):
     def on_ntfy_on_resume_toggled(self, checked):
         self.app_core.send_ntfy_on_resume = checked
         self.app_core.save_config()
+        self.ntfy_edit.setEnabled(checked)
+        self.btn_test_ntfy.setEnabled(checked)
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
@@ -897,7 +903,7 @@ class SettingsDialog(QDialog):
         now = QDateTime.currentDateTime()
         secs = now.secsTo(dt)
         
-        target_name = "スリープ" if action_id == 2 else "休止状態"
+        target_name = "スリープ" if action_id == 3 else "休止状態"
         
         if secs > 0:
             hours = secs // 3600
