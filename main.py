@@ -686,6 +686,11 @@ class SettingsDialog(QDialog):
         h_ntfy.addWidget(self.btn_test_ntfy)
         l_wake.addLayout(h_ntfy)
         
+        # ntfy 復帰時通知チェックボックス
+        self.chk_ntfy_on_resume = QCheckBox("復帰時にntfy通知を送信する")
+        self.chk_ntfy_on_resume.toggled.connect(self.on_ntfy_on_resume_toggled)
+        l_wake.addWidget(self.chk_ntfy_on_resume)
+
         self.lbl_wake_status = QLabel("前回の復帰結果: なし")
         self.lbl_wake_status.setStyleSheet("color: gray;")
         l_wake.addWidget(self.lbl_wake_status)
@@ -756,6 +761,10 @@ class SettingsDialog(QDialog):
         self.ntfy_edit.blockSignals(True)
         self.ntfy_edit.setText(self.app_core.ntfy_topic_name)
         self.ntfy_edit.blockSignals(False)
+
+        self.chk_ntfy_on_resume.blockSignals(True)
+        self.chk_ntfy_on_resume.setChecked(self.app_core.send_ntfy_on_resume)
+        self.chk_ntfy_on_resume.blockSignals(False)
 
     def on_block_toggled(self, checked):
         self.app_core.toggle_block(checked)
@@ -832,6 +841,10 @@ class SettingsDialog(QDialog):
 
     def test_ntfy(self):
         self.app_core.send_ntfy_notification("テスト通知")
+
+    def on_ntfy_on_resume_toggled(self, checked):
+        self.app_core.send_ntfy_on_resume = checked
+        self.app_core.save_config()
 
     def set_reserve_action(self):
         dt = self.datetime_edit.dateTime()
@@ -959,6 +972,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         
         self.wake_target_time = None
         self.ntfy_topic_name = ""
+        self.send_ntfy_on_resume = False
         self.auto_block_on_wake = False
         self.last_wake_result = "なし"
         self.hotkey_str = ""
@@ -1012,6 +1026,9 @@ class TrayApplication(QAbstractNativeEventFilter):
                 # ntfy設定の復元
                 self.ntfy_topic_name = cfg.get("ntfy_topic", "")
 
+                # ntfy復帰時通知設定の復元
+                self.send_ntfy_on_resume = cfg.get("send_ntfy_on_resume", False)
+
                 # ブロック機能の復元
                 if cfg.get("prevent_sleep"):
                     power_api.set_prevent_sleep(True)
@@ -1043,7 +1060,8 @@ class TrayApplication(QAbstractNativeEventFilter):
                 "prevent_sleep": power_api.is_prevent_sleep_active,
                 "reserved_action": self.reserved_action,
                 "reserved_time": rt_str,
-                "ntfy_topic": self.ntfy_topic_name
+                "ntfy_topic": self.ntfy_topic_name,
+                "send_ntfy_on_resume": self.send_ntfy_on_resume
             }
             cfg_path = os.path.join(get_app_dir(), "config.json")
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -1137,8 +1155,9 @@ class TrayApplication(QAbstractNativeEventFilter):
             self.save_config()
             
             # 復帰通知の送信
-            resume_time_str = now.toString('HH:mm:ss')
-            self.send_ntfy_notification(f"復帰しました ({resume_time_str})")
+            if self.send_ntfy_on_resume:
+                resume_time_str = now.toString('HH:mm:ss')
+                self.send_ntfy_notification(f"復帰しました ({resume_time_str})")
             
             # 開いている設定画面があれば表示を更新する
             if hasattr(self, 'settings_dlg') and self.settings_dlg.isVisible():
