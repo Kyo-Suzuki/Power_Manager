@@ -195,12 +195,14 @@ class AppCheckDialog(QDialog):
             self.btn_close_all.setText("全終了済み")
             self.btn_close_all.setEnabled(False)
             
-            # カウントダウン開始
+            # カウントダウン開始 (実時間で5秒: 10ステップ)
             if self.auto_exec_countdown == -1:
-                self.auto_exec_countdown = 5
+                self.auto_exec_countdown = 10
             
             if self.auto_exec_countdown > 0:
-                self.btn_continue.setText(f"{self.action_name} ({self.auto_exec_countdown})")
+                # 0.5秒刻みなので2で割って実際の秒数を表示
+                display_sec = (self.auto_exec_countdown + 1) // 2
+                self.btn_continue.setText(f"{self.action_name} ({display_sec})")
                 self.auto_exec_countdown -= 1
             elif self.auto_exec_countdown == 0:
                 self.accept_continue() # 自動実行
