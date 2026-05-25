@@ -13,6 +13,16 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 
 from power_api import power_api
 
+# 外部のカスタムダイアログライブラリのパスを追加
+common_lib_path = r"[LOCAL_PATH]\02_DATA\41_Script_Projects\02_python\Custom_dialog"
+if common_lib_path not in sys.path:
+    sys.path.append(common_lib_path)
+try:
+    from custom_dialog import QMessageBox # type: ignore
+except ImportError:
+    # インポートに失敗した場合は標準のQMessageBoxをフォールバックとして使用（または既存のSilentAlertを維持）
+    from PySide6.QtWidgets import QMessageBox
+
 def get_resource_path(relative_path):
     """リソース（EXE同梱またはスクリプト相対）の絶対パスを取得"""
     if hasattr(sys, '_MEIPASS'):
@@ -241,57 +251,15 @@ class AppCheckDialog(QDialog):
         self.action = "continue"
         super().accept()
 
-class SilentAlert(QDialog):
-    """システム音を鳴らさないカスタマイズされた通知ダイアログ"""
+class SilentAlert(QMessageBox):
+    """custom_dialog.QMessageBox を継承した通知ダイアログ"""
     def __init__(self, title, message, parent=None, is_warning=False, show_cancel=False):
-        super().__init__(parent)
-        self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        
-        layout = QVBoxLayout(self)
-        
-        self.container = QWidget()
-        bg_col = "rgba(255, 230, 230, 0.95)" if is_warning else "rgba(240, 248, 255, 0.95)"
-        border_col = "#e74c3c" if is_warning else "#3498db"
-        
-        self.container.setStyleSheet(f"""
-            QWidget {{ background-color: {bg_col}; border: 2px solid {border_col}; border-radius: 10px; }}
-        """)
-        c_layout = QVBoxLayout(self.container)
-        
-        title_lbl = QLabel(title)
-        title_lbl.setStyleSheet(f"font-weight: bold; font-size: 16px; color: {border_col}; border: none;")
-        c_layout.addWidget(title_lbl)
-        
-        msg_lbl = QLabel(message)
-        msg_lbl.setStyleSheet("font-size: 14px; color: #333333; border: none;")
-        msg_lbl.setWordWrap(True)
-        c_layout.addWidget(msg_lbl)
-        
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        
-        self.btn_ok = QPushButton("OK")
-        self.btn_ok.setFixedWidth(100)
-        self.btn_ok.setStyleSheet(f"""
-            QPushButton {{ background-color: {border_col}; color: white; border-radius: 5px; padding: 5px; }}
-            QPushButton:hover {{ background-color: {border_col}; opacity: 0.8; }}
-        """)
-        self.btn_ok.clicked.connect(self.accept)
-        btn_layout.addWidget(self.btn_ok)
-
+        icon_type = "warning" if is_warning else "info"
         if show_cancel:
-            self.btn_cancel = QPushButton("キャンセル")
-            self.btn_cancel.setFixedWidth(100)
-            self.btn_cancel.setStyleSheet("""
-                QPushButton { background-color: #95a5a6; color: white; border-radius: 5px; padding: 5px; }
-                QPushButton:hover { background-color: #7f8c8d; }
-            """)
-            self.btn_cancel.clicked.connect(self.reject)
-            btn_layout.addWidget(self.btn_cancel)
-        
-        c_layout.addLayout(btn_layout)
-        layout.addWidget(self.container)
+            icon_type = "question"
+        # CustomMessageBox (QMessageBox) の引数は (parent, title, message, icon_type, show_cancel)
+        super().__init__(parent, title, message, icon_type=icon_type, show_cancel=show_cancel)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
 
 class QuickActionPanel(QWidget):
     action_triggered = Signal(int)
