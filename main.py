@@ -987,6 +987,10 @@ class TrayApplication(QAbstractNativeEventFilter):
         # 初回起動時にconfigを作成しておく
         self.save_config()
 
+        # 描画エンジンのウォームアップ（初回表示の遅延対策）
+        if hasattr(QMessageBox, 'warmup'):
+            QMessageBox.warmup()
+
     def is_prevent_sleep_active(self):
         return power_api.is_prevent_sleep_active
 
