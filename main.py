@@ -576,6 +576,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.app_core = app_core
         self.setWindowTitle(f"Power Manager v{APP_VERSION} - 統合設定")
+        self.setWindowIcon(QIcon(get_resource_path("icon/app_icon.ico")))
         self.resize(400, 450)
         self.setup_ui()
 
@@ -970,6 +971,7 @@ class TrayApplication(QAbstractNativeEventFilter):
         super().__init__()
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
+        self.app.setWindowIcon(QIcon(get_resource_path("icon/app_icon.ico")))
 
         # OS再起動・シャットダウンのブロック機能 (WM_QUERYENDSESSION)
         self.app.installNativeEventFilter(self)
