@@ -3,7 +3,7 @@ import os
 
 def convert():
     # 元画像（先ほど生成したもの）のフルパス
-    src_path = r"[LOCAL_PATH]\02_DATA\41_Script_Projects\02_python\Power_Manager\icon\icon_260414_11.png"
+    src_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon", "icon_260414_11.png")
     
     # 保存先
     icon_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon")

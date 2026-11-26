@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, QThread, Signal, QDateTime, QObject, QAbs
 from power_api import power_api
 
 # 外部のカスタムダイアログライブラリのパスを追加
-common_lib_path = r"[LOCAL_PATH]\02_DATA\41_Script_Projects\02_python\Custom_dialog"
+common_lib_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Custom_dialog")
 if common_lib_path not in sys.path:
     sys.path.append(common_lib_path)
 try:
